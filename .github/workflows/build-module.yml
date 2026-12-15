@@ -105,12 +105,10 @@ jobs:
           manager_dir="$RUNNER_TEMP/netproxy-upstream-manager"
           rm -rf "$manager_dir"
           mkdir -p "$manager_dir"
-          release_json="$manager_dir/release.json"
-          curl -fsSL -H 'Accept: application/vnd.github+json' \
-            https://api.github.com/repos/Fanju6/NetProxy-Magisk/releases/latest \
-            -o "$release_json"
-          asset_url="$(jq -r '.assets[] | select(.name | test("^NetProxy_v.*\\.zip$")) | .browser_download_url' \
-            "$release_json" | head -n 1)"
+          update_json="$manager_dir/update.json"
+          curl -fsSL https://github.com/Fanju6/NetProxy-Magisk/releases/latest/download/update.json \
+            -o "$update_json"
+          asset_url="$(jq -r '.zipUrl // empty' "$update_json")"
           test -n "$asset_url"
           curl -fsSL "$asset_url" -o "$manager_dir/manager.zip"
           unzip -q "$manager_dir/manager.zip" NetProxy.apk bin/android-platform.dex \

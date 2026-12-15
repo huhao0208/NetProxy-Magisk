@@ -132,7 +132,7 @@ assert_contains "$SHARED_WORKFLOW" 'name: module-content'
 assert_contains "$SHARED_WORKFLOW" 'name: manager-binaries'
 assert_contains "$SHARED_WORKFLOW" 'name: module-package'
 assert_contains "$SHARED_WORKFLOW" '获取上游签名管理器'
-assert_contains "$SHARED_WORKFLOW" 'https://api.github.com/repos/Fanju6/NetProxy-Magisk/releases/latest'
+assert_contains "$SHARED_WORKFLOW" 'https://github.com/Fanju6/NetProxy-Magisk/releases/latest/download/update.json'
 assert_contains "$CI_WORKFLOW" 'needs: build'
 assert_contains "$CI_WORKFLOW" "needs.build.result == 'success'"
 assert_contains "$CI_WORKFLOW" "verify-android: \${{ needs.changes.outputs.android == 'true' }}"
