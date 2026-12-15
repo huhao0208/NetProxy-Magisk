@@ -109,15 +109,24 @@ jobs:
           go-version: ${{ steps.singbox_go.outputs.version }}
           cache-dependency-path: .sing-box-source/go.sum
 
+      - name: 配置 Android NDK
+        if: steps.singbox_check.outputs.changed == 'true'
+        id: singbox_ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
       - name: 更新 sing-box 内核
         if: steps.singbox_check.outputs.changed == 'true'
         id: singbox
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAGS: ${{ steps.singbox_check.outputs.build_tags }}
-          CGO_ENABLED: '0'
+          CGO_ENABLED: '1'
           GOOS: android
           GOARCH: arm64
+          CC: ${{ steps.singbox_ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang
+          CXX: ${{ steps.singbox_ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang++
           SING_BOX_TARGET: ${{ steps.singbox_check.outputs.target }}
           CURRENT_VERSION: ${{ steps.singbox_check.outputs.current_version }}
           LATEST_VERSION: ${{ steps.singbox_check.outputs.latest_version }}
@@ -136,10 +145,11 @@ jobs:
           go version -m .sing-box-source/sing-box | grep -q "${LATEST_VERSION#v}"
           go version -m .sing-box-source/sing-box | grep -q 'with_ebpf'
           go version -m .sing-box-source/sing-box | grep -q 'with_tailscale'
+          go version -m .sing-box-source/sing-box | grep -q 'with_naive_outbound'
 
           # 上游标签可能未提交重新生成后的 Schema，必须按同一源码与构建标签现场生成。
           (
-            unset GOOS GOARCH CGO_ENABLED
+            unset GOOS GOARCH CGO_ENABLED CC CXX
             make -C .sing-box-source schema
           )
           node .github/scripts/check-ebpf-schema.mjs .sing-box-source/docs/schema.json
@@ -202,7 +212,7 @@ jobs:
               newSize: $newSize,
               sha256: $sha256,
               buildTags: $buildTags,
-              checks: ["ARM64 架构", "版本信息匹配", "包含 eBPF", "包含 Tailscale", "已同步 JSON Schema"]
+              checks: ["ARM64 架构", "版本信息匹配", "包含 eBPF", "包含 Tailscale", "包含 Naive", "已同步 JSON Schema"]
             }' > "$UPDATE_REPORT_DIR/sing-box.json"
 
           echo "sing-box SHA-256: $binary_sha256"

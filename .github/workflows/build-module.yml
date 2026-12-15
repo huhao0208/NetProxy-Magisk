@@ -9,13 +9,13 @@ on:
         default: false
     secrets:
       ANDROID_KEYSTORE_BASE64:
-        required: true
+        required: false
       ANDROID_KEYSTORE_PASSWORD:
-        required: true
+        required: false
       ANDROID_KEY_ALIAS:
-        required: true
+        required: false
       ANDROID_KEY_PASSWORD:
-        required: true
+        required: false
     outputs:
       version:
         value: ${{ jobs.module.outputs.version }}
@@ -73,7 +73,21 @@ jobs:
             .github/actions/verify-android
             .github/scripts
 
+      - name: 检查管理器签名配置
+        id: signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 构建并签名管理器，按需执行验证
+        if: steps.signing.outputs.available == 'true'
         uses: ./.github/actions/verify-android
         with:
           build-manager: 'true'
@@ -82,6 +96,35 @@ jobs:
           signing-store-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           signing-key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
           signing-key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: 验证 Android 源码（未配置签名密钥）
+        if: steps.signing.outputs.available != 'true' && inputs.verify-android
+        uses: ./.github/actions/verify-android
+        with:
+          build-manager: 'false'
+          verify: 'true'
+
+      - name: 获取上游签名管理器
+        if: steps.signing.outputs.available != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          manager_dir="$RUNNER_TEMP/netproxy-upstream-manager"
+          rm -rf "$manager_dir"
+          mkdir -p "$manager_dir"
+          release_json="$manager_dir/release.json"
+          curl -fsSL -H 'Accept: application/vnd.github+json' \
+            https://api.github.com/repos/Fanju6/NetProxy-Magisk/releases/latest \
+            -o "$release_json"
+          asset_url="$(jq -r '.assets[] | select(.name | test("^NetProxy_v.*\\.zip$")) | .browser_download_url' \
+            "$release_json" | head -n 1)"
+          test -n "$asset_url"
+          curl -fsSL "$asset_url" -o "$manager_dir/manager.zip"
+          unzip -q "$manager_dir/manager.zip" NetProxy.apk bin/android-platform.dex \
+            -d "$manager_dir/extracted"
+          install -D -m 0644 "$manager_dir/extracted/NetProxy.apk" src/module/NetProxy.apk
+          install -D -m 0644 "$manager_dir/extracted/bin/android-platform.dex" \
+            src/android/platform/build/dex/classes.dex
 
       - name: 保存本次签名的管理器
         uses: actions/upload-artifact@v7

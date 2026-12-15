@@ -35,6 +35,8 @@ build_binaries() {
     go version -m "$BUILD_DIR/netproxyctl-android" | grep -q -- '-pgo=default.pgo'
     go version -m "$BUILD_DIR/netproxyctl-android" | grep -q 'github.com/reF1nd/sing-box'
     file "$BUILD_DIR/netproxyctl-android" | grep -q 'ARM aarch64'
+    go version -m "$ROOT/src/module/bin/sing-box" | grep -q 'with_naive_outbound'
+    go version -m "$ROOT/src/module/bin/sing-box" | grep -q 'with_ebpf'
   )
 }
 

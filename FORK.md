@@ -34,6 +34,9 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 
 - 开机等待不再强依赖 `resetprop`：`resetprop` 不存在或执行失败时，回退到 `/system/bin/getprop sys.boot_completed` 轮询，避免部分 KernelSU/APatch 环境服务阶段直接失败。
 - 新增对应单元测试（缺失回退、非缺失错误传播、取消退出）。
+- 内置 `sing-box` 补充 `with_dhcp`、`with_wireguard`、`with_acme` 与 `with_naive_outbound`，并保留原有代理能力与 `with_ebpf`；订阅中的 Naive h2/h3 节点不再因为内核缺少该出站而启动失败，同时避免引入 OpenVPN/OpenConnect 等低频能力造成约 19 MiB 的体积膨胀。
+- Android 端 `with_naive_outbound` 需要 CGO 与 Android NDK，因此内核改为使用 NDK r28 构建；每周资源更新工作流会同步配置 NDK、校验 `with_naive_outbound` 标签，并在宿主机重新生成兼容 Schema。
+- 未配置上游签名密钥时，CI 会复用 `Fanju6/NetProxy-Magisk` 最新正式版中已签名的管理器 APK 与平台 Dex，仅替换本分支修改的模块内容；配置完整签名密钥后仍按原流程构建并签名管理器。
 
 ## 验证
 
@@ -41,6 +44,8 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - `go vet ./...`：通过。
 - `go test -race ./internal/catalog`：通过。
 - `.github/scripts/*.test.mjs`：37 项通过。
+- 新内核 `sing-box`：ARM64 ELF、`CGO_ENABLED=1`、包含 `with_naive_outbound`、`with_wireguard`、`with_dhcp`、`with_acme` 和 `with_ebpf`；旧版“naive outbound is not included in this build”占位错误已消失。
+- 使用相同标签在宿主机执行 `sing-box check` 验证 Naive 出站配置：通过；同标签 Schema 生成：通过。
 - `tests/module_scripts_test.sh`：通过；`sh -n` 检查全部被改 Shell 脚本通过。
 - `tests/module_packaging_test.sh` 新增防遥测回归断言（CI 在 Linux 上运行；本机 macOS 缺少 GNU `find -printf` 与 7z，未完整执行）。
 - 尚未在真实 Android 设备上验证 eBPF/TUN 启动、分应用代理与共享网络；相关改动不影响代理数据面，但首次真机使用仍建议先备份并优先使用 TUN 后端。
@@ -56,7 +61,25 @@ CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -pgo=auto \
   -ldflags="-s -w -buildid=" -o ../../module/bin/netproxyctl ./cmd/netproxyctl
 ```
 
-上游的 Release/签名 APK 工作流需要配置 `ANDROID_KEYSTORE_BASE64` 等 GitHub Secrets 及上游签名证书；个人分支未配置这些密钥时不会产出签名管理器 APK。
+重新构建带 Naive 支持的 Android `sing-box`（需 Android NDK r28）：
+
+```sh
+git clone --depth=1 --branch v1.15.0-beta.1-reF1nd \
+  https://github.com/reF1nd/sing-box.git /tmp/sing-box-source
+cd /tmp/sing-box-source
+TAGS='with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_naive_outbound,badlinkname,tfogo_checklinkname0,with_ebpf'
+CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
+  CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android23-clang" \
+  CXX="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android23-clang++" \
+  go build -trimpath -tags "$TAGS" \
+  -ldflags "-X 'github.com/sagernet/sing-box/constant.Version=v1.15.0-beta.1-reF1nd' \
+    -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid=" \
+  -o /path/to/NetProxy-Magisk/src/module/bin/sing-box ./cmd/sing-box
+```
+
+Linux 构建时将 NDK 工具链路径中的 `darwin-x86_64` 换成 `linux-x86_64`；新内核约 77 MiB（旧版约 65 MiB），主要增量来自静态链接的 Cronet/Naive 运行时。
+
+上游的 Release/签名 APK 工作流需要配置 `ANDROID_KEYSTORE_BASE64` 等 GitHub Secrets 及上游签名证书；个人分支未配置这些密钥时，CI 会复用上游最新正式版已签名的管理器 APK 与平台 Dex，仅打包本分支的源码改动。
 
 ## 与上游同步
 
