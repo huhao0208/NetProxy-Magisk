@@ -100,6 +100,10 @@ func TestInspectFileRejectsInvalidShapeAndDuplicateTags(t *testing.T) {
 		"unknown-field": `{"outbounds":[],"legacy":[]}`,
 		"duplicate-tag": `{"outbounds":[{"type":"socks","tag":"same"}],"endpoints":[{"type":"wireguard","tag":"same"}]}`,
 		"missing-type":  `{"outbounds":[{"tag":"node"}]}`,
+		"null-section":  `{"outbounds":null}`,
+		"bad-port":      `{"outbounds":[{"type":"socks","tag":"node","server_port":65536}]}`,
+		"duplicate-key": `{"outbounds":[{"type":"socks","tag":"node","extra":1,"extra":2}]}`,
+		"wrong-type":    `{"outbounds":[{"type":123,"tag":"node"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "provider.json")
@@ -110,6 +114,31 @@ func TestInspectFileRejectsInvalidShapeAndDuplicateTags(t *testing.T) {
 				t.Fatal("invalid provider summary was accepted")
 			}
 		})
+	}
+}
+
+func TestInspectFileDisplayServerCompatibility(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "provider.json")
+	content := `{"outbounds":[
+		{"type":"socks","tag":"v4","server":"192.168.1.10","server_port":1080},
+		{"type":"socks","tag":"v6","server":"2001:db8::1","server_port":1080},
+		{"type":"socks","tag":"host","server":"node.internal.example.com","server_port":1080}
+	]}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := provider.InspectFile(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"v4": "192.168.*.*", "v6": "2001:db8:*", "host": "*.example.com"}
+	if len(got) != len(want) {
+		t.Fatalf("摘要数量 = %d, want %d", len(got), len(want))
+	}
+	for _, summary := range got {
+		if want[summary.Tag] != summary.Server {
+			t.Fatalf("%s server = %q, want %q", summary.Tag, summary.Server, want[summary.Tag])
+		}
 	}
 }
 

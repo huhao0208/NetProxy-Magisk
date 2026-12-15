@@ -197,18 +197,11 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 	}
 	checkpoint := checkpointCoreLog(logFile.Name())
 	attemptedAt := time.Now()
-	stage := "launch"
-	defer func() {
-		if ctx.Err() == nil {
-			_ = options.Telemetry.RecordStart(time.Now(), time.Since(attemptedAt), stage, err == nil)
-		}
-	}()
 	if err := command.Start(); err != nil {
 		_ = logFile.Close()
 		return failServiceStart(options, 0, 0, "service.launch_failed", "sing-box 进程启动失败", err)
 	}
 	pid := command.Process.Pid
-	stage = "cgroup"
 	if err := ensureSingBoxRootCgroup(pid); err != nil {
 		_ = logFile.Close()
 		cause := &lifecycleFailure{"service.cgroup_failed", "sing-box 无法加入 root cgroup: " + err.Error(), err}
@@ -217,23 +210,19 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 	_ = command.Process.Release()
 	_ = logFile.Close()
 	startedAt := time.Now().Unix()
-	stage = "state"
 	if err := writeServiceState(options.StateFile, "starting", int64(pid), startedAt, 0, ""); err != nil {
 		return failServiceStateWrite(options, pid, startedAt, "starting", err)
 	}
 
-	stage = "ready"
 	actualStartedAt, err := waitForServiceReady(ctx, options, pid, serviceReadyTimeout, 0)
 	if err != nil {
 		return failServiceStart(options, pid, startedAt, "service.ready_failed", "", checkpoint.failure(logFile.Name(), err))
 	}
 	startedAt = actualStartedAt / 1000
-	stage = "mode"
 	if _, err := syncConfiguredMode(ctx, options); err != nil {
 		return failServiceStart(options, pid, startedAt, "service.mode_sync_failed", "运行时出站模式同步失败", err)
 	}
 	readyAt := time.Now().Unix()
-	stage = "state"
 	if err := writeServiceState(options.StateFile, "ready", int64(pid), startedAt, readyAt, "", ServiceIdentity{prepared.Backend, actualStartedAt}); err != nil {
 		return failServiceStateWrite(options, pid, startedAt, "ready", err)
 	}
@@ -429,7 +418,7 @@ func Boot(ctx context.Context, options Options) error {
 	}
 	logService(options, "INFO", "module.boot", "started", "NetProxy 开机服务启动")
 	logService(options, "INFO", "module.boot", "waiting", "等待 Android 启动完成")
-	if err := newBootCompletedWaitCommand(ctx).Run(); err != nil {
+	if err := waitForBootCompleted(ctx); err != nil {
 		return fmt.Errorf("等待系统启动完成失败: %w", err)
 	}
 	logService(options, "INFO", "module.boot", "ready", "Android 启动完成")
@@ -456,6 +445,47 @@ func Boot(ctx context.Context, options Options) error {
 
 func newBootCompletedWaitCommand(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "resetprop", "-w", "sys.boot_completed", "0")
+}
+
+var (
+	bootCompletedWait = func(ctx context.Context) error {
+		return newBootCompletedWaitCommand(ctx).Run()
+	}
+	bootPropertyReader = func(ctx context.Context) (string, error) {
+		output, err := exec.CommandContext(ctx, "/system/bin/getprop", "sys.boot_completed").Output()
+		return string(output), err
+	}
+	bootPropertyPollInterval = 250 * time.Millisecond
+)
+
+// waitForBootCompleted 优先使用 resetprop 等待属性变化；部分 Root 方案不提供 resetprop 时回退到 getprop 轮询。
+func waitForBootCompleted(ctx context.Context) error {
+	err := bootCompletedWait(ctx)
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if !errors.Is(err, exec.ErrNotFound) {
+		return err
+	}
+	ticker := time.NewTicker(bootPropertyPollInterval)
+	defer ticker.Stop()
+	for {
+		value, readErr := bootPropertyReader(ctx)
+		if readErr == nil && strings.TrimSpace(value) == "1" {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 func EnsureWorker(ctx context.Context, options Options) error {

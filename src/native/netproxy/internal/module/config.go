@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
@@ -133,7 +134,8 @@ func ReadConfig(options Options, target string) (map[string]string, error) {
 }
 
 func configRevision(content []byte) string {
-	return fmt.Sprintf("%x", sha256.Sum256(content))
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
 }
 
 func configObject(content []byte) (map[string]jsontext.Value, error) {

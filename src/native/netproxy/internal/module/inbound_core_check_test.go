@@ -258,7 +258,6 @@ func targetCoreFixture(t *testing.T, core string, content []byte) (Options, map[
 	options.WorkerPIDFile = filepath.Join(root, "state", "worker.pid")
 	options.ProgressDir = filepath.Join(root, "state", "subscriptions")
 	options.WiFiStateFile = filepath.Join(root, "state", "wifi_state")
-	options.Telemetry = nil
 	files := map[string][]byte{
 		options.ModuleConfig:                    []byte("{}"),
 		options.InboundConfig:                   content,

@@ -285,7 +285,6 @@ func TestPublicCommandsKeepSingleJSONContract(t *testing.T) {
 func TestEBPFDiagnosticJSONContract(t *testing.T) {
 	root := t.TempDir()
 	options := moduleapp.NewOptions(root)
-	options.Telemetry = nil
 	binary := filepath.Join(root, "fake-core")
 	if runtime.GOOS == "windows" {
 		binary += ".exe"

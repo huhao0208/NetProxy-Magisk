@@ -11,7 +11,6 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/provider"
-	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/service"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/subscription"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/worker"
 )
@@ -290,13 +289,6 @@ func workerOptions(options Options) worker.Options {
 			_, err := EvaluateNetwork(ctx, options, networkType, ssid)
 			return err
 		},
-	}
-	if options.Telemetry != nil {
-		workerOptions.Telemetry = options.Telemetry
-		workerOptions.CoreRunning = func() bool {
-			state, err := ReadServiceState(options.StateFile)
-			return err == nil && state.State == "ready" && state.PID > 0 && service.FindProcess(options.SingBoxPath, int(state.PID)) == int(state.PID)
-		}
 	}
 	return workerOptions
 }

@@ -85,10 +85,10 @@ func Start(ctx context.Context, options Options, executable string) (Status, err
 		return Status{State: "running", PID: pid}, nil
 	}
 	nearest, err := NextUpdate(ctx, options.Root, options.Now())
-	if err != nil && options.Telemetry == nil && options.APIConfig == "" {
+	if err != nil && options.APIConfig == "" {
 		return Status{}, err
 	}
-	if nearest == 0 && !(options.NetworkWatchEnabled && options.NetworkEvaluate != nil) && options.Telemetry == nil && options.APIConfig == "" {
+	if nearest == 0 && !(options.NetworkWatchEnabled && options.NetworkEvaluate != nil) && options.APIConfig == "" {
 		return Status{State: "stopped", Nearest: 0}, nil
 	}
 	if executable == "" {

@@ -2,8 +2,10 @@ package module
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -17,6 +19,64 @@ func TestBootCompletedWaitCommandWaitsForPropertyToLeaveZero(t *testing.T) {
 	want := []string{"resetprop", "-w", "sys.boot_completed", "0"}
 	if !reflect.DeepEqual(command.Args, want) {
 		t.Fatalf("boot wait command args = %v, want %v", command.Args, want)
+	}
+}
+
+func TestWaitForBootCompletedFallsBackWhenResetpropMissing(t *testing.T) {
+	originalWait, originalReader, originalInterval := bootCompletedWait, bootPropertyReader, bootPropertyPollInterval
+	t.Cleanup(func() {
+		bootCompletedWait, bootPropertyReader, bootPropertyPollInterval = originalWait, originalReader, originalInterval
+	})
+	bootCompletedWait = func(context.Context) error {
+		return &exec.Error{Name: "resetprop", Err: exec.ErrNotFound}
+	}
+	responses := []string{"", "0", "1"}
+	reads := 0
+	bootPropertyReader = func(context.Context) (string, error) {
+		value := responses[min(reads, len(responses)-1)]
+		reads++
+		return value, nil
+	}
+	bootPropertyPollInterval = time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := waitForBootCompleted(ctx); err != nil {
+		t.Fatalf("getprop 回退失败: %v", err)
+	}
+	if reads != len(responses) {
+		t.Fatalf("getprop 读取次数 = %d, want %d", reads, len(responses))
+	}
+}
+
+func TestWaitForBootCompletedPropagatesNonMissingErrors(t *testing.T) {
+	originalWait, originalReader, originalInterval := bootCompletedWait, bootPropertyReader, bootPropertyPollInterval
+	t.Cleanup(func() {
+		bootCompletedWait, bootPropertyReader, bootPropertyPollInterval = originalWait, originalReader, originalInterval
+	})
+	bootCompletedWait = func(context.Context) error { return errors.New("resetprop failed") }
+	bootPropertyReader = func(context.Context) (string, error) {
+		t.Fatal("非缺失错误不应回退到 getprop")
+		return "", nil
+	}
+	if err := waitForBootCompleted(context.Background()); err == nil {
+		t.Fatal("resetprop 其他错误被忽略")
+	}
+}
+
+func TestWaitForBootCompletedFallbackStopsOnCancel(t *testing.T) {
+	originalWait, originalReader, originalInterval := bootCompletedWait, bootPropertyReader, bootPropertyPollInterval
+	t.Cleanup(func() {
+		bootCompletedWait, bootPropertyReader, bootPropertyPollInterval = originalWait, originalReader, originalInterval
+	})
+	bootCompletedWait = func(context.Context) error {
+		return &exec.Error{Name: "resetprop", Err: exec.ErrNotFound}
+	}
+	bootPropertyReader = func(context.Context) (string, error) { return "0", nil }
+	bootPropertyPollInterval = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := waitForBootCompleted(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("取消后错误 = %v, want context.Canceled", err)
 	}
 }
 

@@ -63,13 +63,17 @@ assert_contains "$PR_VERIFY_WORKFLOW" 'cache-dependency-path: src/native/netprox
 assert_not_contains "$PR_VERIFY_WORKFLOW" 'ANDROID_KEYSTORE_BASE64'
 assert_not_contains "$PR_VERIFY_WORKFLOW" 'TG_BOT_TOKEN'
 assert_contains "$VERIFY_SCRIPT" '-ldflags="-s -w -buildid='
-assert_contains "$VERIFY_SCRIPT" 'internal/telemetry.ProjectToken=${POSTHOG_PROJECT_TOKEN:-}'
-assert_contains "$VERIFY_SCRIPT" 'internal/telemetry.IngestionHost=${POSTHOG_HOST:-}'
-assert_contains "$BUILD_ACTION" "NETPROXY_TELEMETRY_REQUIRED: '1'"
-assert_contains "$BUILD_ACTION" 'POSTHOG_PROJECT_TOKEN: ${{ inputs.posthog-project-token }}'
-assert_contains "$BUILD_ACTION" 'POSTHOG_HOST: ${{ inputs.posthog-host }}'
-assert_contains "$SHARED_WORKFLOW" 'posthog-project-token: ${{ vars.POSTHOG_PROJECT_TOKEN }}'
-assert_contains "$SHARED_WORKFLOW" 'posthog-host: ${{ vars.POSTHOG_HOST }}'
+assert_not_contains "$VERIFY_SCRIPT" 'internal/telemetry'
+assert_not_contains "$BUILD_ACTION" 'POSTHOG'
+assert_not_contains "$SHARED_WORKFLOW" 'POSTHOG'
+[ ! -e "$ROOT/src/native/netproxy/internal/telemetry" ] || {
+  printf '%s\n' '遥测包应保持移除' >&2
+  exit 1
+}
+if grep -R -Eqi 'posthog' "$ROOT/src/native/netproxy" "$ROOT/src/module" "$BUILD_ACTION"; then
+  printf '%s\n' '源码中不应再包含 PostHog 遥测依赖' >&2
+  exit 1
+fi
 assert_not_contains "$BUILD_ACTION" '\$\{\{[[:space:]]*vars\.'
 assert_not_contains "$BUILD_ACTION" 'full_name|lite_name|_lite'
 assert_not_contains "$BUILD_ACTION" 'netproxy-native|cmd/netproxy-native'

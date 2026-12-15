@@ -13,7 +13,6 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/logfile"
 	moduleapp "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/module"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
-	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/service"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/worker"
 )
 
@@ -257,13 +256,6 @@ func configureWorkerCallbacks(options *worker.Options, moduleDir, catalogRoot, m
 	moduleOptions.WorkerPIDFile = pidFile
 	options.NetworkWatchEnabled = true
 	options.GuardProviderCommit = moduleapp.ProviderCommitGuard(moduleOptions)
-	if moduleOptions.Telemetry != nil {
-		options.Telemetry = moduleOptions.Telemetry
-		options.CoreRunning = func() bool {
-			state, err := moduleapp.ReadServiceState(moduleOptions.StateFile)
-			return err == nil && state.State == "ready" && state.PID > 0 && service.FindProcess(options.SingBoxPath, int(state.PID)) == int(state.PID)
-		}
-	}
 	options.SyncCatalog = func(ctx context.Context, groupID string, structureChanged bool) (string, bool, error) {
 		return moduleapp.SyncCatalog(ctx, moduleOptions, groupID, structureChanged)
 	}

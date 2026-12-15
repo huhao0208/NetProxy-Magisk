@@ -46,9 +46,6 @@ jobs:
       - name: 构建并压缩模块内容
         id: pack
         uses: ./.github/actions/build-module
-        with:
-          posthog-project-token: ${{ vars.POSTHOG_PROJECT_TOKEN }}
-          posthog-host: ${{ vars.POSTHOG_HOST }}
 
       - name: 保存已验证的模块内容
         uses: actions/upload-artifact@v7

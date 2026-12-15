@@ -48,7 +48,6 @@ func resourceFixture(t testing.TB) *Server {
 	t.Setenv("NETPROXY_MODULE_DIR", root)
 	t.Setenv("NETPROXY_DEV_ROOT", filepath.Join(root, "dev"))
 	options := module.NewOptions(root)
-	options.Telemetry = nil
 	options.RequestTimeout = 20 * time.Millisecond
 	options.ServiceAddress = "127.0.0.1:1"
 	resourceWriteFile(t, options.ModuleConfig, resourceTestModule)

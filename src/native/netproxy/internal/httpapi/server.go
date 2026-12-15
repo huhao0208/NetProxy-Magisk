@@ -251,9 +251,6 @@ func (s *Server) registerRoute(pattern string, budget time.Duration, expensive, 
 			s.fail(w, ctx, err)
 			return
 		}
-		if pattern != "GET /api/v1/info" && pattern != "POST /api/v1/auth/provision" && !strings.Contains(pattern, "/android/") {
-			moduleapp.RecordActivity(ctx, s.options, false)
-		}
 		writeResult(w, http.StatusOK, response)
 	})
 }

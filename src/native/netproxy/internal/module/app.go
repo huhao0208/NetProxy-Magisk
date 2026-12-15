@@ -19,7 +19,6 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/provider"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/service"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/subscription"
-	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/telemetry"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/worker"
 	"github.com/sagernet/sing-box/option"
 )
@@ -47,7 +46,6 @@ type Options struct {
 	// TransferContext 仅在服务生命周期结束时取消订阅下载，不取消持久事务。
 	TransferContext    context.Context
 	NetworkStateReader worker.NetworkStateReader
-	Telemetry          *telemetry.Reporter
 	configEditors      map[string]*moduleconfig.Editor
 	networkEvaluation  *NetworkEvaluation
 }
@@ -72,7 +70,6 @@ func NewOptions(moduleDir string) Options {
 		WorkerLogFile:  layout.ServiceLog(),
 		WiFiStateFile:  layout.WiFiState(),
 		RequestTimeout: 8 * time.Second,
-		Telemetry:      telemetry.New(layout),
 	}
 }
 
@@ -303,19 +300,6 @@ func addPackageRef(current []string, value string) []string {
 		return current
 	}
 	return append(current, value)
-}
-
-// RecordActivity 仅记录公共客户端的活跃；停服入口不能为统计重新启动 Worker。
-func RecordActivity(ctx context.Context, options Options, startWorker bool) {
-	if options.Telemetry == nil || ctx.Err() != nil {
-		return
-	}
-	if added, err := options.Telemetry.RecordActive(time.Now()); added && err == nil {
-		options.Telemetry.Notify()
-		if startWorker {
-			_ = EnsureWorker(ctx, options)
-		}
-	}
 }
 
 // LoadAppPolicy 读取分应用代理设置。
