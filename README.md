@@ -30,6 +30,8 @@
   中文 | <a href="README_EN.md">English</a>
 </p>
 
+> 本仓库是 [huhao0208](https://github.com/huhao0208) 维护的个人分支：已彻底移除遥测与 PostHog 上报，优化 Provider 摘要解析性能，并为缺少 `resetprop` 的 Root 环境增加开机等待回退。变更记录与基准数据见 [FORK.md](FORK.md)。上游仓库：[Fanju6/NetProxy-Magisk](https://github.com/Fanju6/NetProxy-Magisk)。
+
 ---
 
 ## 项目简介

@@ -30,6 +30,8 @@
   <a href="README.md">中文</a> | English
 </p>
 
+> Personal fork maintained by [huhao0208](https://github.com/huhao0208): telemetry and PostHog reporting are completely removed, Provider summary parsing is optimized, and boot waiting falls back to `getprop` when `resetprop` is unavailable. See [FORK.md](FORK.md) for changes and benchmark data. Upstream: [Fanju6/NetProxy-Magisk](https://github.com/Fanju6/NetProxy-Magisk).
+
 ---
 
 ## Overview
