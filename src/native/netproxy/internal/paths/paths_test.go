@@ -73,7 +73,6 @@ func TestLayoutIsolatesAllTransientState(t *testing.T) {
 		{layout.WorkerPID(), "worker.pid"},
 		{layout.ProgressDir(), "subscriptions"},
 		{layout.WiFiState(), "wifi_state"},
-		{layout.TelemetryLock(), "telemetry.lock.flock"},
 	} {
 		if want := filepath.Join(wantRoot, path.name); path.got != want {
 			t.Fatalf("瞬态路径未隔离: got %q, want %q", path.got, want)

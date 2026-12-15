@@ -458,7 +458,7 @@ var (
 	bootPropertyPollInterval = 250 * time.Millisecond
 )
 
-// waitForBootCompleted 优先使用 resetprop 等待属性变化；部分 Root 方案不提供 resetprop 时回退到 getprop 轮询。
+// waitForBootCompleted 优先使用 resetprop 等待属性变化；缺失或执行失败时回退到 getprop 轮询。
 func waitForBootCompleted(ctx context.Context) error {
 	err := bootCompletedWait(ctx)
 	if err == nil {
@@ -466,9 +466,6 @@ func waitForBootCompleted(ctx context.Context) error {
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
-	}
-	if !errors.Is(err, exec.ErrNotFound) {
-		return err
 	}
 	ticker := time.NewTicker(bootPropertyPollInterval)
 	defer ticker.Stop()

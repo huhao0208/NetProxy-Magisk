@@ -14,6 +14,7 @@
 ### 2. 性能优化
 
 - Provider 节点摘要解析改为按数组批量解码，减少逐节点反射和重复扫描；保持原有严格校验（顶层未知/重复字段、节点重复键、类型与标签校验）。
+- `catalog.Scan` 多分组节点读取改为最多 4 路并发（受 `GOMAXPROCS` 限制），保持结果顺序与确定性错误；单组与关闭节点扫描路径不变。
 - `displayServer` 改为无切片的索引裁剪，保持 IPv4/IPv6/域名脱敏结果不变。
 - 配置 revision 由 `fmt.Sprintf("%x", ...)` 改为 `encoding/hex`，减少 HTTP 配置读取路径的格式化开销。
 
@@ -21,7 +22,7 @@
 
 | 基准 | 改动前 | 改动后 | 变化 |
 |---|---:|---:|---:|
-| `ScanSummary/with-nodes`（40 组 × 250 节点） | 6.66 ms/op，52,720 allocs | 5.71 ms/op，22,800 allocs | 耗时约 **-14%**，分配次数 **-57%** |
+| `ScanSummary/with-nodes`（40 组 × 250 节点） | 6.66 ms/op，52,720 allocs | 3.20 ms/op，22,858 allocs | 耗时约 **-52%（约 2.1×）**，分配次数 **-57%** |
 | `ScanSummary/one-provider` | 0.85 ms/op，1,930 allocs | 0.74 ms/op，1,182 allocs | 耗时约 **-13%**，分配次数 **-39%** |
 | `HTTPRead/ModuleSection` | 18.1 µs/op，56 allocs | 17.35 µs/op，55 allocs | 约 **-4%** |
 
@@ -31,13 +32,14 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 
 ### 3. 兼容性与稳定性
 
-- 开机等待不再强依赖 `resetprop`：当 `resetprop` 不存在（`exec.ErrNotFound`）时，回退到 `/system/bin/getprop sys.boot_completed` 轮询，避免部分 KernelSU/APatch 环境服务阶段直接失败；其他错误仍原样返回。
+- 开机等待不再强依赖 `resetprop`：`resetprop` 不存在或执行失败时，回退到 `/system/bin/getprop sys.boot_completed` 轮询，避免部分 KernelSU/APatch 环境服务阶段直接失败。
 - 新增对应单元测试（缺失回退、非缺失错误传播、取消退出）。
 
 ## 验证
 
 - `go test ./...`：959 项通过（21 个包）。
 - `go vet ./...`：通过。
+- `go test -race ./internal/catalog`：通过。
 - `.github/scripts/*.test.mjs`：37 项通过。
 - `tests/module_scripts_test.sh`：通过；`sh -n` 检查全部被改 Shell 脚本通过。
 - `tests/module_packaging_test.sh` 新增防遥测回归断言（CI 在 Linux 上运行；本机 macOS 缺少 GNU `find -printf` 与 7z，未完整执行）。

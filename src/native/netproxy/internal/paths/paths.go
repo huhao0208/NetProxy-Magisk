@@ -86,9 +86,6 @@ func (l Layout) IsLive() bool { return l.moduleRoot == "/data/adb/modules/netpro
 // TelemetryState 返回不参与配置编辑与日志导出的设备统计状态。
 func (l Layout) TelemetryState() string { return filepath.Join(l.Config(), "telemetry", "state.json") }
 
-// TelemetryLock 返回目录热切换期间仍保持同一 inode 的统计锁。
-func (l Layout) TelemetryLock() string { return filepath.Join(l.DevRoot(), "telemetry.lock.flock") }
-
 // Bin 返回原生二进制目录。
 func (l Layout) Bin() string { return filepath.Join(l.moduleRoot, "bin") }
 

@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -94,7 +96,7 @@ func Scan(ctx context.Context, options ScanOptions) ([]GroupSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := make([]GroupSnapshot, 0, len(groups))
+	selected := make([]*loadedGroup, 0, len(groups))
 	for _, group := range groups {
 		if options.Type != "" && options.Type != "all" && group.Metadata.Type != options.Type {
 			continue
@@ -105,13 +107,15 @@ func Scan(ctx context.Context, options ScanOptions) ([]GroupSnapshot, error) {
 		if options.ProviderTags != nil && !options.ProviderTags[group.Metadata.Name] {
 			continue
 		}
-		if options.WithNodes {
-			nodes, err := provider.InspectFile(ctx, group.ProviderPath)
-			if err != nil {
-				return nil, fmt.Errorf("读取分组 %s Provider: %w", group.ID, err)
-			}
-			group.Nodes = nodes
+		selected = append(selected, group)
+	}
+	if options.WithNodes && len(selected) > 0 {
+		if err := inspectGroupNodes(ctx, selected); err != nil {
+			return nil, err
 		}
+	}
+	result := make([]GroupSnapshot, 0, len(selected))
+	for _, group := range selected {
 		summary := summaryFor(group, options.ProgressDir)
 		nodes := []provider.NodeSummary{}
 		if options.WithNodes {
@@ -120,6 +124,54 @@ func Scan(ctx context.Context, options ScanOptions) ([]GroupSnapshot, error) {
 		result = append(result, GroupSnapshot{Group: summary, Nodes: nodes})
 	}
 	return result, nil
+}
+
+func inspectGroupNodes(ctx context.Context, groups []*loadedGroup) error {
+	workers := min(runtime.GOMAXPROCS(0), 4, len(groups))
+	if workers <= 1 {
+		for _, group := range groups {
+			nodes, err := provider.InspectFile(ctx, group.ProviderPath)
+			if err != nil {
+				return fmt.Errorf("读取分组 %s Provider: %w", group.ID, err)
+			}
+			group.Nodes = nodes
+		}
+		return nil
+	}
+	type outcome struct {
+		nodes []provider.NodeSummary
+		err   error
+	}
+	outcomes := make([]outcome, len(groups))
+	semaphore := make(chan struct{}, workers)
+	var wait sync.WaitGroup
+	for index, group := range groups {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			select {
+			case semaphore <- struct{}{}:
+				defer func() { <-semaphore }()
+			case <-ctx.Done():
+				outcomes[index].err = ctx.Err()
+				return
+			}
+			nodes, err := provider.InspectFile(ctx, group.ProviderPath)
+			if err != nil {
+				outcomes[index].err = fmt.Errorf("读取分组 %s Provider: %w", group.ID, err)
+				return
+			}
+			outcomes[index].nodes = nodes
+		}()
+	}
+	wait.Wait()
+	for index, item := range outcomes {
+		if item.err != nil {
+			return item.err
+		}
+		groups[index].Nodes = item.nodes
+	}
+	return nil
 }
 
 func Schedule(ctx context.Context, root string, now int64) (ScheduleResult, error) {

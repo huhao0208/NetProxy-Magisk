@@ -48,18 +48,22 @@ func TestWaitForBootCompletedFallsBackWhenResetpropMissing(t *testing.T) {
 	}
 }
 
-func TestWaitForBootCompletedPropagatesNonMissingErrors(t *testing.T) {
+func TestWaitForBootCompletedFallsBackOnResetpropError(t *testing.T) {
 	originalWait, originalReader, originalInterval := bootCompletedWait, bootPropertyReader, bootPropertyPollInterval
 	t.Cleanup(func() {
 		bootCompletedWait, bootPropertyReader, bootPropertyPollInterval = originalWait, originalReader, originalInterval
 	})
 	bootCompletedWait = func(context.Context) error { return errors.New("resetprop failed") }
+	read := false
 	bootPropertyReader = func(context.Context) (string, error) {
-		t.Fatal("非缺失错误不应回退到 getprop")
-		return "", nil
+		read = true
+		return "1", nil
 	}
-	if err := waitForBootCompleted(context.Background()); err == nil {
-		t.Fatal("resetprop 其他错误被忽略")
+	if err := waitForBootCompleted(context.Background()); err != nil {
+		t.Fatalf("resetprop 失败后未回退到 getprop: %v", err)
+	}
+	if !read {
+		t.Fatal("resetprop 失败后未读取 getprop")
 	}
 }
 
