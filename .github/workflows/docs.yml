@@ -46,6 +46,8 @@ jobs:
         working-directory: docs
 
       - name: 用 VitePress 构建
+        env:
+          NETPROXY_DOCS_BASE: /${{ github.event.repository.name }}/
         run: npm run build
         working-directory: docs
 

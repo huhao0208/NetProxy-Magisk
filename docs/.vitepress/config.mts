@@ -1,12 +1,14 @@
 import { defineConfig } from 'vitepress'
 
 const siteUrl = 'https://www.netproxy.store'
+const configuredBase = process.env.NETPROXY_DOCS_BASE || '/'
+const base = configuredBase.endsWith('/') ? configuredBase : `${configuredBase}/`
 
 export default defineConfig({
   title: 'NetProxy',
   description: 'Android sing-box 透明代理模块，支持 eBPF 与 TUN、节点与订阅、分应用代理和共享网络。',
   lang: 'zh-CN',
-  base: '/',
+  base,
   cleanUrls: true,
   lastUpdated: true,
   sitemap: {
@@ -14,7 +16,7 @@ export default defineConfig({
   },
 
   head: [
-    ['link', { rel: 'icon', href: '/N.svg' }],
+    ['link', { rel: 'icon', href: `${base}N.svg` }],
     ['meta', { name: 'theme-color', content: '#008a73' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'NetProxy' }],
@@ -161,7 +163,7 @@ export default defineConfig({
       text: '在 GitHub 上编辑此页'
     },
     footer: {
-      message: '基于 GPL-3.0 许可证发布 · <a href="/privacy">隐私政策</a>',
+      message: `基于 GPL-3.0 许可证发布 · <a href="${base}privacy">隐私政策</a>`,
       copyright: 'Copyright © 2024-present Fanju'
     },
     search: { provider: 'local' },
