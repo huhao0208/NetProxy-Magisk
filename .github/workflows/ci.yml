@@ -202,4 +202,4 @@ jobs:
             提交: `${{ github.sha }}`
             [点击查看构建日志](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
-# 推送自动构建触发
+# 推送自动构建触发验证
