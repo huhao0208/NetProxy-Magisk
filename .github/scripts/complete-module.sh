@@ -6,8 +6,9 @@
 
 set -eu
 
+seven_zip=7z
 if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
-  7z() { command 7zz "$@"; }
+  seven_zip=7zz
 fi
 
 test "$#" -eq 3
@@ -24,6 +25,6 @@ cp "$apk_dir/NetProxy.apk" "$stage/NetProxy.apk"
 cp "$3" "$stage/bin/android-platform.dex"
 (
   cd "$stage"
-  7z a -tzip -mx=0 "$module" NetProxy.apk bin/android-platform.dex
+  "$seven_zip" a -tzip -mx=0 "$module" NetProxy.apk bin/android-platform.dex
 )
-7z t "$module"
+"$seven_zip" t "$module"

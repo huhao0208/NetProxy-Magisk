@@ -34,7 +34,8 @@ assert_not_contains() {
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$ANDROID_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/package-module.sh'
-assert_contains "$ROOT/.github/scripts/package-module.sh" '7z a -tzip -mm=XZ:d=64m -mx=9'
+assert_contains "$ROOT/.github/scripts/package-module.sh" '"$seven_zip" a -tzip -mm=XZ:d=64m -mx=9'
+assert_contains "$ROOT/.github/scripts/package-module.sh" 'seven_zip=7zz'
 assert_contains "$BUILD_ACTION" 'sh tests/ci_verify.sh'
 assert_contains "$BUILD_ACTION" 'install -m 0755 "$NETPROXY_CI_BUILD_DIR/netproxyctl-android" src/module/bin/netproxyctl'
 assert_not_contains "$BUILD_ACTION" 'gradlew|setup-java|setup-gradle|keytool'
@@ -206,9 +207,10 @@ printf '{}\n' > "$TEMP/module/config/singbox/config.json"
 cp "$ROOT/src/module/config/inbound/inbound.json" "$TEMP/module/config/inbound/inbound.json"
 : > "$TEMP/module/runtime/.gitkeep"
 
+seven_zip=7z
 if ! command -v 7z >/dev/null 2>&1; then
   if command -v 7zz >/dev/null 2>&1; then
-    7z() { command 7zz "$@"; }
+    seven_zip=7zz
   elif [ "${CI:-}" != true ]; then
     printf '%s\n' '未检测到 7z/7zz，已完成全部契约与元数据校验，跳过本地 ZIP/XZ 归档压测' >&2
     printf '%s\n' 'module packaging test passed'
@@ -239,19 +241,19 @@ for dex in missing empty; do
   cmp "$TEMP/before.zip" "$TEMP/output/module.zip"
 done
 printf '%s\n' 'anonymous dex packaging fixture' > "$TEMP/module/bin/android-platform.dex"
-7z l -slt "$TEMP/before.zip" bin/netproxyctl > "$TEMP/before.core"
+"$seven_zip" l -slt "$TEMP/before.zip" bin/netproxyctl > "$TEMP/before.core"
 sh "$ROOT/.github/scripts/complete-module.sh" "$TEMP/output/module.zip" "$TEMP/module/NetProxy.apk" "$TEMP/module/bin/android-platform.dex" >> "$TEMP/package.log"
-7z l -slt "$TEMP/output/module.zip" | tr '\\' '/' > "$TEMP/module.list"
+"$seven_zip" l -slt "$TEMP/output/module.zip" | tr '\\' '/' > "$TEMP/module.list"
 assert_contains "$TEMP/module.list" 'Path = module.prop'
 [ "$(grep -c '^Path = module.prop$' "$TEMP/module.list")" -eq 1 ]
-7z l -slt "$TEMP/output/module.zip" module.prop > "$TEMP/prop.list"
+"$seven_zip" l -slt "$TEMP/output/module.zip" module.prop > "$TEMP/prop.list"
 assert_contains "$TEMP/prop.list" 'Method = Store'
 assert_contains "$TEMP/module.list" 'Path = config/inbound/inbound.json'
 assert_not_contains "$TEMP/module.list" 'Path = config/ebpf/ebpf.conf'
 assert_contains "$TEMP/module.list" 'Path = runtime/.gitkeep'
 assert_contains "$TEMP/module.list" 'Path = NetProxy.apk'
 [ "$(find "$TEMP/output" -type f | wc -l)" -eq 1 ]
-7z l -slt "$TEMP/output/module.zip" bin/netproxyctl > "$TEMP/core.list"
+"$seven_zip" l -slt "$TEMP/output/module.zip" bin/netproxyctl > "$TEMP/core.list"
 grep -Eiq '^Method = xz$' "$TEMP/core.list" || {
   printf '%s\n' '模块核心未使用 XZ 压缩' >&2
   exit 1
@@ -260,10 +262,10 @@ grep -E '^(Packed Size|CRC|Method) = ' "$TEMP/before.core" > "$TEMP/before.compr
 grep -E '^(Packed Size|CRC|Method) = ' "$TEMP/core.list" > "$TEMP/after.compression"
 cmp "$TEMP/before.compression" "$TEMP/after.compression"
 for file in module.prop bin/netproxyctl config/singbox/config.json config/inbound/inbound.json NetProxy.apk bin/android-platform.dex; do
-  7z x -so "$TEMP/output/module.zip" "$file" > "$TEMP/extracted"
+  "$seven_zip" x -so "$TEMP/output/module.zip" "$file" > "$TEMP/extracted"
   cmp "$TEMP/module/$file" "$TEMP/extracted"
 done
-7z l -slt "$TEMP/output/module.zip" NetProxy.apk > "$TEMP/apk.list"
+"$seven_zip" l -slt "$TEMP/output/module.zip" NetProxy.apk > "$TEMP/apk.list"
 assert_contains "$TEMP/apk.list" 'Method = Store'
 if sh "$ROOT/.github/scripts/package-module.sh" "$TEMP/module" "$TEMP/output" module.zip >/dev/null 2>&1; then
   printf '%s\n' '打包程序不应复用已有输出归档' >&2

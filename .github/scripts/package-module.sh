@@ -6,8 +6,9 @@
 
 set -eu
 
+seven_zip=7z
 if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
-  7z() { command 7zz "$@"; }
+  seven_zip=7zz
 fi
 
 test "$#" -eq 3
@@ -23,8 +24,8 @@ test ! -e "$module"
 (
   cd "$module_dir"
   # Match the XZ dictionary supported by Android root installers' BusyBox.
-  7z a -tzip -mm=XZ:d=64m -mx=9 "$module" . -x!NetProxy.apk -x!module.prop
-  7z a -tzip -mx=0 "$module" module.prop
+  "$seven_zip" a -tzip -mm=XZ:d=64m -mx=9 "$module" . -x!NetProxy.apk -x!module.prop
+  "$seven_zip" a -tzip -mx=0 "$module" module.prop
 )
 
-7z t "$module"
+"$seven_zip" t "$module"
