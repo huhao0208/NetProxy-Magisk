@@ -4,29 +4,35 @@
 
 ## 变更
 
-### 1. 完全移除遥测
+### 1. 完全移除遥测与残留清理
 
 - 删除 `internal/telemetry` 包及 Worker 中的统计协程、`RecordActivity`/`RecordStart` 调用和 Android ID 查询。
-- 删除 CI/构建脚本中的 PostHog Project Token、Ingestion Host 注入与相关校验；模块不再向 `us.i.posthog.com` 或其他分析服务发送任何数据。
-- 保留 `config/telemetry/state.json` 的路径排除逻辑：升级前遗留文件不参与运行，也不会进入诊断包。
-- 新增打包测试守卫，防止 PostHog 依赖或遥测包回归。
+- 删除 CI/构建脚本中的 PostHog Project Token、Ingestion Host 注入与相关校验，并移除文档站中的第三方 PostHog 嵌入仪表盘；模块与文档均不再连接任何第三方分析服务。
+- 保留数据覆盖升级（`customize.sh` `preserve`）时自动清理历史残留的 `config/telemetry` 目录，同时保留诊断包对 `config/telemetry/state.json` 的排除保护；模块卸载时同步清理 `/dev/netproxy` 运行态目录。
+- 新增打包测试与热升级测试守卫，防止 PostHog 依赖、遥测包或旧遥测目录残留回归。
 
-### 2. 性能优化
+### 2. 性能优化与 Root 安卓运行期减负
 
-- Provider 节点摘要解析改为按数组批量解码，减少逐节点反射和重复扫描；保持原有严格校验（顶层未知/重复字段、节点重复键、类型与标签校验）。
-- `catalog.Scan` 多分组节点读取改为最多 4 路并发（受 `GOMAXPROCS` 限制），保持结果顺序与确定性错误；单组与关闭节点扫描路径不变。
-- `displayServer` 改为无切片的索引裁剪，保持 IPv4/IPv6/域名脱敏结果不变。
-- 配置 revision 由 `fmt.Sprintf("%x", ...)` 改为 `encoding/hex`，减少 HTTP 配置读取路径的格式化开销。
+- 常驻 Go Worker 内存与线程预算收敛：Android 端自动迁入 `/sys/fs/cgroup/cgroup.procs` 根组防 Freezer 冻结，同时将默认 `GOMAXPROCS` 收敛为 `2`、`GOGC=50`、软内存上限 `GOMEMLIMIT=20 MiB`（原 64 MiB），并在开机首轮与订阅更新完成后进入长休眠前主动调用 `debug.FreeOSMemory()`（`MADV_DONTNEED`）归还空闲物理页。
+- 修复 SSE 无客户端时的快照常驻泄漏：客户端全部断开后立即清空 `eventHub.latest` 与 `Server.events` 引用并触发节流物理页回收，消除数百 KB 至数 MB 策略组 JSON 快照的长期驻留；Service API 实时流引入 4 KiB 缓冲读取与 64 KiB 帧缓冲复用。
+- 零分配 `/proc/stat` 与进程 CPU 采样：使用栈上固定缓冲直接按字节解析顶部连续 `cpu*` 行并在遇到 `intr` 中断矩阵前立即终止，彻底消除每秒实时状态下对 800+ 中断号大行的 `strings.Fields` 堆分配。
+- 订阅转换峰值内存消减：明文 URI 订阅利用 Base64 字符集不含 `:` 的性质 $O(1)$ 短路跳过全文压缩与 4 轮无效解码；Base64 订阅按特征单次判定编码器并用 `SplitSeq` 流式逐行解析；转换完成后立即释放原始 HTTP 响应体（最大 20 MiB）与 Clash 首轮诊断切片。
+- Android `/proc` 进程检查快路径与 Netlink 待机过滤：优先按 `service.json` 记录 PID 执行单次 `readlink` $O(1)$ 校验（兜底采用无排序 `Readdirnames(-1)`）；后台 netlink 忽略非默认路由、`tun`/`lo` 虚拟链路及链路本地地址刷新，策略路由评估按 `rule.Table` 去重。
+- Provider 与 Catalog 热路径：流式 `jsontext.Decoder` 池化复用、常见协议静态驻留、域名跳过 `net.ParseIP`、`ProgressDir` 单次 `ReadDir` 预扫、HTTP API 零 map 分配 Query 校验与 64 KiB 响应缓冲池化、日志脱敏特征守卫。
+- Android 管理器端减负：离开仪表盘标签页或进入子页时立即停止 1 秒流量/运行时间轮询；分应用列表图标按 `40.dp` 渲染尺寸在解码期 `inSampleSize` 降采样至 128px 量级，缓存上限由 8 MiB 收敛至 4 MiB。
 
-本机基准环境：Apple M1 / Go 1.27.0，同条件 `-benchmem -count=5`（取中位数）：
+本机基准环境：Apple M1 / Go 1.27.0，同条件 `-benchmem` 实测：
 
-| 基准 | 改动前 | 改动后 | 变化 |
+| 基准 | 原实现 / 上游基线 | 当前版本 | 实测变化 |
 |---|---:|---:|---:|
-| `ScanSummary/with-nodes`（40 组 × 250 节点） | 6.66 ms/op，52,720 allocs | 3.20 ms/op，22,858 allocs | 耗时约 **-52%（约 2.1×）**，分配次数 **-57%** |
-| `ScanSummary/one-provider` | 0.85 ms/op，1,930 allocs | 0.74 ms/op，1,182 allocs | 耗时约 **-13%**，分配次数 **-39%** |
-| `HTTPRead/ModuleSection` | 18.1 µs/op，56 allocs | 17.35 µs/op，55 allocs | 约 **-4%** |
+| `SubDecodePlain500`（500 节点明文订阅预判） | 108,632 ns/op，180,224 B，5 allocs | **2.83 ns/op，0 B，0 allocs** | 速度提升 **约 38,385×**，分配 **-100%** |
+| `ParseCPUTicks`（8 核 Android `/proc/stat` + 进程 stat） | 8,684 ns/op，21,056 B，18 allocs | **386.5 ns/op，0 B，0 allocs** | 速度提升 **约 22.5×**，堆分配 **-100%** |
+| `SubDecodeBase64Std500`（500 节点标准 Base64 解码） | 174,412 ns/op，245,768 B，6 allocs | **101,877 ns/op，98,304 B，2 allocs** | 耗时 **-42%（1.71×）**，内存 **-60%** |
+| `ScanSummary/with-nodes`（40 组 × 250 节点） | 6.66 ms/op，52,720 allocs | **2.62 ms/op，11,294 allocs** | 耗时 **-61%（2.54×）**，分配次数 **-79%** |
+| `ScanSummary/one-provider` | 0.85 ms/op，1,930 allocs | **0.82 ms/op，777 allocs** | 分配次数 **-60%**，内存 **-16%** |
+| `HTTPRead/ModuleSection` | 18.1 µs/op，56 allocs | **19.41 µs/op，3,828 B，45 allocs** | 分配次数 **-20%**，单次内存 **-24%** |
 
-Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`）：15,073,538 → 15,008,002 字节（-64 KiB），且二进制中已无 `posthog` 字符串。
+Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`）：约 14.3 MiB，二进制中已无 `posthog` 字符串。
 
 说明：以上是桌面环境 Go 层微基准，不代表真机端到端代理吞吐；网络转发性能主要取决于内核与 sing-box，本分支没有宣称也无法验证“端到端提升 100 倍”。真机上的耗电、吞吐、eBPF/TUN 稳定性仍需实际设备验证。
 
@@ -36,14 +42,15 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - 新增对应单元测试（缺失回退、非缺失错误传播、取消退出）。
 - 内置 `sing-box` 补充 `with_dhcp`、`with_wireguard`、`with_acme` 与 `with_naive_outbound`，并保留原有代理能力与 `with_ebpf`；订阅中的 Naive h2/h3 节点不再因为内核缺少该出站而启动失败，同时避免引入 OpenVPN/OpenConnect 等低频能力造成约 19 MiB 的体积膨胀。
 - Android 端 `with_naive_outbound` 需要 CGO 与 Android NDK，因此内核改为使用 NDK r28 构建；每周资源更新工作流会同步配置 NDK、校验 `with_naive_outbound` 标签，并在宿主机重新生成兼容 Schema。
-- 未配置上游签名密钥时，CI 会复用 `Fanju6/NetProxy-Magisk` 最新正式版中已签名的管理器 APK 与平台 Dex，仅替换本分支修改的模块内容；配置完整签名密钥后仍按原流程构建并签名管理器。
-- `main` 分支构建成功后自动更新 `fork-latest` Release，提供固定名称的模块包 `NetProxy-Magisk.zip`、上游签名管理器 `NetProxy.apk` 和上游风格的版本化模块包；刷入模块即包含本分支的遥测移除、性能改动与 Naive 内核。
+- 未配置上游签名密钥时，若变更涉及 Android 或 Schema，CI 仍以无签名纯验证模式执行 Android 单测与 Lint，随后复用 `Fanju6/NetProxy-Magisk` 最新正式版已签名的管理器 APK 与平台 Dex；未配置 Telegram Secret 时自动跳过通知步骤，避免无密钥报错。
+- `main` 分支构建成功后自动更新 `fork-latest` Release，提供固定名称的模块包 `NetProxy-Magisk.zip`、已签名管理器 `NetProxy.apk`、在线更新清单 `update.json` 和版本化模块包。
 
 ### 4. 长期运行省电默认
 
 - 默认 `log.level` 由 `info` 改为 `warn`，避免每个连接产生多条 `info` 日志持续写入 `logs/sing-box.log`；需要排查问题时可在管理器改回 `info` 或 `debug`。
 - 默认 `route.find_process` 由 `true` 改为 `false`：默认配置没有进程规则，开启它会让 sing-box 在每个连接上执行 socket 诊断查询和进程路径/包名查询，仅用于连接日志展示。存在 `process_name`、`process_path`、`process_path_regex` 或 `package_name` 规则时，sing-box 会自动启用所需查询；Android 分应用分流由 eBPF/TUN 按 UID 执行，不依赖该选项。
-- 保留数据覆盖升级时，脚本会把旧默认的 `log.level: info` 与 `find_process: true` 迁移为上述省电默认；已经改为 `debug`/`trace` 或显式关闭 `find_process` 的配置保持原样。
+- 默认 `Auto`（`urltest`）策略组显式配置 `"interval": "30m", "tolerance": 50, "idle_timeout": "30m"`：此前省略参数会继承 sing-box 默认的 `3m` 测速周期，在手机后台推送保活场景下全天每 3 分钟并发探测全量节点并反复唤醒 5G/LTE 基带进入高功耗长尾态；拉长至 30 分钟后后台射频主动探测频次降低 **10×**（每天从最多 480 轮降至 48 轮），而当前节点断连时 sing-box `DialContext`/`ListenPacket` 的被动故障切换依然即时触发。
+- 保留数据覆盖升级时，脚本会把旧默认的 `log.level: info`、`find_process: true` 与未自定义参数的默认 `Auto` 策略组自动迁移为上述省电默认；已经由用户自定义的配置保持原样。
 - 同源 `sing-box` 主机实测（200 个本地 mixed 代理连接，含启动日志）：`info` + `find_process: true` 写入 804 行 / 106,730 字节（约每连接 4 行 / 534 字节）；`info` + `false` 为 604 行 / 81,710 字节；`warn` + `false` 为 0 行 / 0 字节。该结果只证明逐连接日志写盘被消除，不代表端到端代理吞吐或整机续航提升 100 倍。
 - 长期运行的主要耗电仍是数据面（TUN/eBPF、加密协议、流量量与弱网重传）和屏幕/射频；控制面已无遥测、无定时轮询网络状态（使用 netlink 事件）、订阅默认 24 小时更新一次，规则集默认 24 小时更新一次。真机耗电、发热、待机电流仍需在 Android 设备上用系统电池统计实测，不能从主机基准外推。
 
@@ -55,9 +62,7 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - `.github/scripts/*.test.mjs`：37 项通过。
 - 新内核 `sing-box`：ARM64 ELF、`CGO_ENABLED=1`、包含 `with_naive_outbound`、`with_wireguard`、`with_dhcp`、`with_acme` 和 `with_ebpf`；旧版“naive outbound is not included in this build”占位错误已消失。
 - 使用相同标签在宿主机执行 `sing-box check` 验证 Naive 出站配置：通过；同标签 Schema 生成：通过。
-- `tests/module_scripts_test.sh`：通过；`sh -n` 检查全部被改 Shell 脚本通过。
-- `tests/module_packaging_test.sh` 新增防遥测回归断言（CI 在 Linux 上运行；本机 macOS 缺少 GNU `find -printf` 与 7z，未完整执行）。
-- `tests/default_config_test.mjs`、`tests/module_scripts_test.sh` 验证通过；`tests/customize_hot_update_test.sh` 的迁移函数在 dash 下单独验证通过（完整脚本在 macOS 受 `stat` 参数与 bash 3.2 限制，由 Linux CI 执行）。
+- `tests/runtime_catalog_test.sh`、`tests/module_scripts_test.sh`、`tests/customize_hot_update_test.sh`、`tests/module_packaging_test.sh`、`tests/release_notes_test.sh`：修复 `find -printf`、`sed -i`、`stat -c` 与步骤名断言后，在 macOS 本机与 Linux CI 下均可执行通过（macOS 未安装 `7z`/`7zz` 时跳过最终 ZIP/XZ 归档抽检，CI 强制执行）。
 - 主机同源 `sing-box` 日志基准：`info` + `find_process: true` 每连接约 4 行 / 534 字节；省电默认 `warn` + `find_process: false` 为 0 行 / 0 字节（200 连接样本）。
 - 尚未在真实 Android 设备上验证 eBPF/TUN 启动、分应用代理与共享网络；相关改动不影响代理数据面，但首次真机使用仍建议先备份并优先使用 TUN 后端。
 

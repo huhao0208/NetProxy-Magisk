@@ -146,16 +146,8 @@ html {
   .mascot-pair { gap: 12px; }
 }
 
-:is(.tool-page, .statistics-page) :is(.container, .content, .content-container) {
+.tool-page :is(.container, .content, .content-container) {
   max-width: none !important;
-}
-
-.statistics-dashboard {
-  display: block;
-  width: 100%;
-  height: clamp(640px, 80svh, 960px);
-  margin-top: 24px;
-  border: 0;
 }
 
 @media (max-width: 640px) {
