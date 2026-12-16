@@ -114,6 +114,13 @@ jobs:
           notes_file="$RUNNER_TEMP/fork-latest-notes.md"
           cp "$MODULE_NAME" NetProxy-Magisk.zip
           cp manager-assets/module/NetProxy.apk NetProxy.apk
+          jq -n \
+            --arg version "Module ${VERSION}" \
+            --argjson versionCode "${COMMIT_COUNT}" \
+            --arg zipUrl "https://github.com/${{ github.repository }}/releases/download/fork-latest/${MODULE_NAME}" \
+            --arg changelog "https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/main/FORK.md" \
+            '{version: $version, versionCode: $versionCode, zipUrl: $zipUrl, changelog: $changelog}' \
+            > update.json
 
           {
             echo "同步最新代码变更，仅保留最新版本的构建产物。"
@@ -127,11 +134,13 @@ jobs:
             echo "- 刷入模块（Magisk / KernelSU / APatch）：\`NetProxy-Magisk.zip\`"
             echo "- 管理器 APK（沿用上游签名版本）：\`NetProxy.apk\`"
             echo "- 版本化模块包：\`${MODULE_NAME}\`"
+            echo "- 自更新清单：\`update.json\`"
             echo
             echo "固定下载地址："
             echo
             echo "- \`https://github.com/${{ github.repository }}/releases/latest/download/NetProxy-Magisk.zip\`"
             echo "- \`https://github.com/${{ github.repository }}/releases/latest/download/NetProxy.apk\`"
+            echo "- \`https://github.com/${{ github.repository }}/releases/latest/download/update.json\`"
             echo
             echo "## 提交记录"
             echo
@@ -159,7 +168,7 @@ jobs:
             --latest \
             --title "最新自动构建" \
             --notes-file "$notes_file" \
-            "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk
+            "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk update.json
 
       - name: Telegram 构建成功通知
         if: success()

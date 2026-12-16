@@ -65,7 +65,16 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 
 - 模块包（Magisk / KernelSU / APatch 刷入）：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/NetProxy-Magisk.zip`
 - 管理器 APK（可选，沿用上游签名版本）：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/NetProxy.apk`
+- 自更新清单：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/update.json`
 - 发布页：`https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest`
+
+模块的 `updateJson` 指向本分支 `fork-latest` Release，构建完成后可在 KernelSU 管理器的模块更新入口直接下载本分支的模块包，不会回退到上游正式版。
+
+若 KernelSU 的文件选择器中 ZIP 呈灰色无法选中，通常是 Android 把浏览器下载的 GitHub Release 文件标记成了 `application/octet-stream` 或 `application/x-zip-compressed`，而 KernelSU 选择器按 `application/zip` 过滤。可尝试把文件移动到其他目录后重新选择、经 LocalSend / `adb push` 重新传入，或使用 Root 终端执行：
+
+```sh
+su -c 'ksud module install /sdcard/Download/NetProxy-Magisk.zip'
+```
 
 ## 构建
 
