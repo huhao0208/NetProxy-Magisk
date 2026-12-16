@@ -141,7 +141,8 @@ func shouldNotifyLinkUpdate(update netlink.LinkUpdate) bool {
 	if update.Link == nil {
 		return true
 	}
-	if update.Link.Type() == "tun" {
+	linkType := update.Link.Type()
+	if linkType == "tun" || linkType == "tuntap" {
 		return false
 	}
 	attributes := update.Link.Attrs()

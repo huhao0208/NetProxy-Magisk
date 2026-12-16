@@ -1,7 +1,6 @@
 package serviceapi
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -402,7 +401,6 @@ func (c *Client) readResponse(ctx context.Context, method string, payload []byte
 		return err
 	}
 
-	buffered := bufio.NewReaderSize(response.Body, 4096)
 	var scratch []byte
 	receivedData := false
 	for {
@@ -412,7 +410,7 @@ func (c *Client) readResponse(ctx context.Context, method string, payload []byte
 		var content []byte
 		var trailer bool
 		var readErr error
-		content, scratch, trailer, readErr = readFrameBuffered(buffered, scratch)
+		content, scratch, trailer, readErr = readFrameBuffered(response.Body, scratch)
 		if err = ctx.Err(); err != nil {
 			return err
 		}
