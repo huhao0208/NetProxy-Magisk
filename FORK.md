@@ -42,8 +42,8 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - 新增对应单元测试（缺失回退、非缺失错误传播、取消退出）。
 - 内置 `sing-box` 补充 `with_dhcp`、`with_wireguard`、`with_acme` 与 `with_naive_outbound`，并保留原有代理能力与 `with_ebpf`；订阅中的 Naive h2/h3 节点不再因为内核缺少该出站而启动失败，同时避免引入 OpenVPN/OpenConnect 等低频能力造成约 19 MiB 的体积膨胀。
 - Android 端 `with_naive_outbound` 需要 CGO 与 Android NDK，因此内核改为使用 NDK r28 构建；每周资源更新工作流会同步配置 NDK、校验 `with_naive_outbound` 标签，并在宿主机重新生成兼容 Schema。
-- 未配置上游签名密钥时，若变更涉及 Android 或 Schema，CI 仍以无签名纯验证模式执行 Android 单测与 Lint，随后复用 `Fanju6/NetProxy-Magisk` 最新正式版已签名的管理器 APK 与平台 Dex；未配置 Telegram Secret 时自动跳过通知步骤，避免无密钥报错。
-- `main` 分支构建成功后自动更新 `fork-latest` Release，提供固定名称的模块包 `NetProxy-Magisk.zip`、已签名管理器 `NetProxy.apk`、在线更新清单 `update.json` 和版本化模块包。
+- Android 管理器与平台辅助 Dex（`bin/android-platform.dex`）统一使用本分支专属签名密钥从当前 `src/android` 源码实时编译签名，彻底禁用回退拉取上游旧版 Release APK，避免前后端接口或路由契约升级时出现版本错位；未配置 Telegram Secret 时自动跳过通知步骤。
+- `main` 分支构建成功后自动更新 `fork-latest` Release，提供固定名称的模块包 `NetProxy-Magisk.zip`、本分支源码构建并签名的 `NetProxy.apk`、在线更新清单 `update.json` 和版本化模块包。
 
 ### 4. 长期运行省电默认
 
@@ -69,7 +69,7 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 ## 下载与安装
 
 - 模块包（Magisk / KernelSU / APatch 刷入）：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/NetProxy-Magisk.zip`
-- 管理器 APK（可选，沿用上游签名版本）：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/NetProxy.apk`
+- 管理器 APK（可选，本分支源码签名构建）：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/NetProxy.apk`
 - 自更新清单：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/update.json`
 - 发布页：`https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest`
 
@@ -110,7 +110,7 @@ CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
 
 Linux 构建时将 NDK 工具链路径中的 `darwin-x86_64` 换成 `linux-x86_64`；新内核约 77 MiB（旧版约 65 MiB），主要增量来自静态链接的 Cronet/Naive 运行时。
 
-上游的 Release/签名 APK 工作流需要配置 `ANDROID_KEYSTORE_BASE64` 等 GitHub Secrets 及上游签名证书；个人分支未配置这些密钥时，CI 会复用上游最新正式版已签名的管理器 APK 与平台 Dex，仅打包本分支的源码改动。
+CI 构建工作流强制要求配置本分支专属的 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 Actions Secrets，确保模块内置的 `NetProxy.apk` 与 `android-platform.dex` 始终由本分支最新源码编译签名。若设备此前安装过上游签名的管理器，首次切换到本分支签名包前需先卸载旧版 NetProxy 管理器应用（卸载应用不会清除 `/data/adb/modules/netproxy` 中的节点、订阅与模块配置）。
 
 ## 与上游同步
 
@@ -119,4 +119,4 @@ git fetch upstream
 git merge upstream/main
 ```
 
-合入时保持 `internal/telemetry` 已移除、CI 中无 PostHog 注入，并重跑 `go test ./...`。
+合入时保持 `internal/telemetry` 已移除、`Main.java` 中的 `MANAGER_CERTIFICATE_SHA256` 为本分支证书指纹、CI 中不回退拉取上游 APK 且无 PostHog 注入，并重跑 `go test ./...` 与 `sh tests/module_packaging_test.sh`。

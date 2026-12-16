@@ -132,9 +132,10 @@ assert_contains "$SHARED_WORKFLOW" 'sh .github/scripts/complete-module.sh "$MODU
 assert_contains "$SHARED_WORKFLOW" 'name: module-content'
 assert_contains "$SHARED_WORKFLOW" 'name: manager-binaries'
 assert_contains "$SHARED_WORKFLOW" 'name: module-package'
-assert_contains "$SHARED_WORKFLOW" '获取上游签名管理器'
-assert_contains "$SHARED_WORKFLOW" '无签名密钥时按需验证 Android 源码'
-assert_contains "$SHARED_WORKFLOW" 'https://github.com/Fanju6/NetProxy-Magisk/releases/latest/download/update.json'
+assert_contains "$SHARED_WORKFLOW" '校验管理器签名密钥配置'
+assert_not_contains "$SHARED_WORKFLOW" '获取上游签名管理器'
+assert_not_contains "$SHARED_WORKFLOW" 'Fanju6/NetProxy-Magisk/releases'
+assert_contains "$ROOT/src/android/platform/src/main/java/com/fanjv/netproxy/platform/Main.java" 'MANAGER_CERTIFICATE_SHA256 = "bb1e3da9b5d3d6d3f1cc1876e86d0f804473badd34bd29ae6e6710ccebc017d6"'
 assert_contains "$CI_WORKFLOW" 'needs: build'
 assert_contains "$CI_WORKFLOW" "needs.build.result == 'success'"
 assert_contains "$CI_WORKFLOW" "verify-android: \${{ needs.changes.outputs.android == 'true' }}"
