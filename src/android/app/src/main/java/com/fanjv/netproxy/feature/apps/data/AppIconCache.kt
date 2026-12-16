@@ -20,7 +20,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 object AppIconCache {
-    private const val MAX_CACHE_KB = 8 * 1024
+    private const val MAX_CACHE_KB = 4 * 1024
+    private const val TARGET_ICON_PX = 128
     private val cacheLock = Any()
     var revision by mutableLongStateOf(0L)
         private set
@@ -48,7 +49,17 @@ object AppIconCache {
     }
 
     suspend fun putIcon(key: String, bytes: ByteArray, expectedGeneration: Long) = withContext(Dispatchers.Default) {
-        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: return@withContext
+        if (bytes.isEmpty()) return@withContext
+        // 列表图标仅以 40.dp 渲染，先探测尺寸并按 2 的幂降采样至 128px 量级，避免 512x512 原图单张占用 1 MiB。
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= TARGET_ICON_PX &&
+            bounds.outHeight / (sampleSize * 2) >= TARGET_ICON_PX) {
+            sampleSize *= 2
+        }
+        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)?.asImageBitmap() ?: return@withContext
         currentCoroutineContext().ensureActive()
         synchronized(cacheLock) {
             if (generation != expectedGeneration) return@synchronized

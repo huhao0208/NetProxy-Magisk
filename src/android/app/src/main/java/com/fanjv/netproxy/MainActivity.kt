@@ -317,22 +317,27 @@ internal fun MainScreen(
     onReconnect: () -> Unit = {},
 ) {
     val availability = LocalModuleAvailability.current
+    val navigator = LocalNavigator.current
     val dashboard: CatalogDashboardViewModel = netProxyViewModel()
-    LaunchedEffect(dashboard, availability) { dashboard.setAvailability(availability) }
-    LifecycleResumeEffect(dashboard) {
-        dashboard.setVisible(true)
-        onPauseOrDispose { dashboard.setVisible(false) }
-    }
     var destination by rememberSaveable { mutableStateOf(AppDestination.Dashboard) }
+    val destinations = availability?.let { mainDestinations(it.available) }
+    val activeDestination = destinations?.let { destination.availableIn(it) } ?: AppDestination.Dashboard
+    // 仅在主页面位于栈顶且当前停留在仪表盘标签页时订阅 1 秒实时流量与运行时间，避免其他页面空转耗电。
+    val isDashboardActive = navigator.backStack.lastOrNull() is Main && activeDestination == AppDestination.Dashboard
+    LaunchedEffect(dashboard, availability) { dashboard.setAvailability(availability) }
+    LifecycleResumeEffect(dashboard, isDashboardActive) {
+        dashboard.setVisible(isDashboardActive)
+        onPauseOrDispose { if (isDashboardActive) dashboard.setVisible(false) }
+    }
     if (availability == null) {
         CatalogDashboardScreen(onReconnect = onReconnect, viewModel = dashboard)
         return
     }
-    val destinations = mainDestinations(availability.available)
+    val resolvedDestinations = checkNotNull(destinations)
     // 权限改变会改变页码；保存目的地身份，避免“设置”被映射为“节点”。
-    key(destinations) {
-        MainPager(catalogNodesViewModel, dashboard, destinations,
-            initialDestination = destination.availableIn(destinations),
+    key(resolvedDestinations) {
+        MainPager(catalogNodesViewModel, dashboard, resolvedDestinations,
+            initialDestination = activeDestination,
             onDestinationChanged = { destination = it }, onReconnect = onReconnect)
     }
 }
