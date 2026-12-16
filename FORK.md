@@ -72,10 +72,11 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - 管理器 APK（可选，本分支源码签名构建）：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/NetProxy.apk`
 - 自更新清单：`https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/update.json`
 - 发布页：`https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest`
+- 手机端推荐下载页：`https://huhao0208.github.io/NetProxy-Magisk/download.html`
 
 模块的 `updateJson` 指向本分支 `fork-latest` Release，构建完成后可在 KernelSU 管理器的模块更新入口直接下载本分支的模块包，不会回退到上游正式版。
 
-若 KernelSU 的文件选择器中 ZIP 呈灰色无法选中，通常是 Android 把浏览器下载的 GitHub Release 文件标记成了 `application/octet-stream` 或 `application/x-zip-compressed`，而 KernelSU 选择器按 `application/zip` 过滤。可尝试把文件移动到其他目录后重新选择、经 LocalSend / `adb push` 重新传入，或使用 Root 终端执行：
+GitHub Release 下载响应实际返回 `content-type: application/octet-stream`，而 KernelSU 的模块选择器按 `application/zip` 过滤；部分浏览器会把该类型原样写入 Android 下载库，于是 ZIP 呈灰色无法选中。推荐通过 Pages 下载页保存文件，该页面用 `application/zip` 构造 Blob 后再交给系统下载。若仍无法选择，可把文件移动到其他目录后重新选择、经 LocalSend / `adb push` 重新传入，或使用 Root 终端执行：
 
 ```sh
 su -c 'ksud module install /sdcard/Download/NetProxy-Magisk.zip'

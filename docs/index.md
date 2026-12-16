@@ -11,11 +11,11 @@ hero:
     alt: NetProxy 标志
   actions:
     - theme: brand
-      text: 安装
-      link: /guide/installation
+      text: 下载模块
+      link: /download.html
     - theme: alt
-      text: 快速开始
-      link: /guide/quick-start
+      text: 安装说明
+      link: /guide/installation
     - theme: alt
       text: 排查问题
       link: /guide/faq

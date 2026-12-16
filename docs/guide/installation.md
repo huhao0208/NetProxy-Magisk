@@ -16,9 +16,11 @@ description: NetProxy 的设备要求、模块安装、数据保留方式、管�
 
 Release 与 CI 统一提供 `NetProxy_<版本>_<构建号>.zip`，包含模块和当前源码构建的 Android 管理器 APK。模块自更新也下载此包，安装管理器为可选步骤。
 
+本分支每次构建完成会把最新模块包同步到 [下载页](/download.html)。下载页会把 ZIP 标记为 `application/zip`、管理器标记为 Android 安装包类型，避免 GitHub Release 以 `application/octet-stream` 返回时，KernelSU 的文件选择器把 ZIP 显示为灰色。
+
 ## 刷入模块
 
-1. 从 [GitHub Releases](https://github.com/Fanju6/NetProxy-Magisk/releases) 下载模块包。
+1. 从[下载页](/download.html)获取模块包；也可以从 [GitHub Releases](https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest) 下载。
 2. 在 Root 管理器中选择并安装。
 3. 升级时选择安装方式：
    - **保留现有数据**：保留节点、订阅、模块日志及整个用户配置目录，包括模块设置、入站与共用应用策略、主配置、本地规则、自定义文件与核心持久状态。内置远程规则随安装包更新。

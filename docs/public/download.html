@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>下载 NetProxy</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6fbf9;
+        --panel: rgba(255, 255, 255, 0.86);
+        --text: #15342e;
+        --muted: #5f7771;
+        --brand: #008a73;
+        --brand-hover: #007360;
+        --border: rgba(0, 138, 115, 0.18);
+        --danger: #b42318;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1917;
+          --panel: rgba(25, 39, 36, 0.9);
+          --text: #e8f3f0;
+          --muted: #9bb1ab;
+          --brand: #3ecfae;
+          --brand-hover: #62ddc0;
+          --border: rgba(62, 207, 174, 0.22);
+          --danger: #ff8a80;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: radial-gradient(circle at top, rgba(0, 138, 115, 0.12), transparent 42%), var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      main {
+        width: min(100%, 560px);
+        padding: 28px;
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        background: var(--panel);
+        box-shadow: 0 20px 60px rgba(0, 60, 48, 0.12);
+        backdrop-filter: blur(16px);
+      }
+      header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+      header img { width: 48px; height: 48px; }
+      h1 { margin: 0; font-size: 24px; }
+      .version { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+      p { line-height: 1.65; color: var(--muted); }
+      .actions { display: grid; gap: 12px; margin: 22px 0; }
+      button, a.button {
+        width: 100%;
+        min-height: 50px;
+        border: 0;
+        border-radius: 14px;
+        background: var(--brand);
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        text-decoration: none;
+      }
+      button:hover, a.button:hover { background: var(--brand-hover); }
+      button.secondary { background: transparent; color: var(--brand); border: 1px solid var(--border); }
+      button.secondary:hover { background: rgba(0, 138, 115, 0.08); }
+      button:disabled { opacity: 0.55; cursor: wait; }
+      .progress {
+        height: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(128, 128, 128, 0.18);
+        margin: 8px 0 6px;
+      }
+      .progress > span { display: block; width: 0; height: 100%; background: var(--brand); transition: width 0.15s; }
+      .status { min-height: 20px; margin: 0; font-size: 13px; color: var(--muted); }
+      .error { color: var(--danger); }
+      code { padding: 2px 6px; border-radius: 6px; background: rgba(128, 128, 128, 0.14); word-break: break-all; }
+      details { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+      summary { cursor: pointer; color: var(--text); font-weight: 600; }
+      .links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; font-size: 13px; }
+      .links a { color: var(--brand); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="./N.svg" alt="" />
+        <div>
+          <h1>下载 NetProxy</h1>
+          <p class="version" id="version">正在读取最新构建信息…</p>
+        </div>
+      </header>
+      <p>
+        本页会用正确的文件类型保存文件。KernelSU 只显示 <code>application/zip</code> 文件，
+        直接下载 GitHub Release 时系统可能把 ZIP 记成 <code>application/octet-stream</code>，导致文件选择器灰色不可选。
+      </p>
+      <div class="actions">
+        <button type="button" id="zip">下载模块 ZIP</button>
+        <button type="button" class="secondary" id="apk">下载管理器 APK</button>
+      </div>
+      <noscript>
+        <p>
+          当前浏览器未启用 JavaScript，可直接下载：
+          <a href="./NetProxy-Magisk.zip">模块 ZIP</a> ·
+          <a href="./NetProxy.apk">管理器 APK</a>。
+        </p>
+      </noscript>
+      <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+      <p class="status" id="status" role="status">模块 ZIP 用于 Magisk / KernelSU / APatch 刷入。</p>
+      <details>
+        <summary>在手机无法选择文件时</summary>
+        <p>下载完成后如仍无法选择，可在 Root 终端直接安装，跳过文件选择器：</p>
+        <p><code>su -c 'ksud module install /sdcard/Download/NetProxy-Magisk.zip'</code></p>
+        <p>或下载后移动到其他目录，再用 KernelSU 的“安装”重新选择。</p>
+      </details>
+      <div class="links">
+        <a href="https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest">GitHub Release</a>
+        <a href="./guide/installation.html">安装说明</a>
+      </div>
+    </main>
+    <script>
+      const versionEl = document.getElementById('version')
+      const statusEl = document.getElementById('status')
+      const barEl = document.getElementById('bar')
+      const buttons = [document.getElementById('zip'), document.getElementById('apk')]
+
+      const formatSize = (bytes) => {
+        if (!bytes) return ''
+        return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+      }
+
+      const setBusy = (busy) => buttons.forEach((button) => { button.disabled = busy })
+      const fail = (message) => {
+        statusEl.textContent = message
+        statusEl.classList.add('error')
+      }
+
+      async function downloadAsset(file, mime, label) {
+        setBusy(true)
+        statusEl.classList.remove('error')
+        barEl.style.width = '10%'
+        statusEl.textContent = `正在读取 ${label}…`
+        try {
+          const response = await fetch(`./${file}`, { cache: 'no-store' })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const total = Number(response.headers.get('content-length')) || 0
+          const reader = response.body.getReader()
+          const chunks = []
+          let received = 0
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            chunks.push(value)
+            received += value.length
+            if (total) {
+              barEl.style.width = `${Math.min(99, (received / total) * 100)}%`
+              statusEl.textContent = `正在读取 ${label} ${formatSize(received)} / ${formatSize(total)}`
+            }
+          }
+          const blob = new Blob(chunks, { type: mime })
+          const url = URL.createObjectURL(blob)
+          const anchor = document.createElement('a')
+          anchor.href = url
+          anchor.download = file
+          document.body.appendChild(anchor)
+          anchor.click()
+          anchor.remove()
+          setTimeout(() => URL.revokeObjectURL(url), 60000)
+          barEl.style.width = '100%'
+          statusEl.textContent = `${label} 已交给系统下载。若文件选择器仍未显示，请刷新文件列表或按下方方式直接安装。`
+        } catch (error) {
+          barEl.style.width = '0'
+          fail(`下载失败：${error.message}。请检查网络后重试，或使用 GitHub Release。`)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      document.getElementById('zip').addEventListener('click', () => {
+        downloadAsset('NetProxy-Magisk.zip', 'application/zip', '模块 ZIP')
+      })
+      document.getElementById('apk').addEventListener('click', () => {
+        downloadAsset('NetProxy.apk', 'application/vnd.android.package-archive', '管理器 APK')
+      })
+
+      fetch('./update.json', { cache: 'no-store' })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          return response.json()
+        })
+        .then((data) => {
+          versionEl.textContent = data.version ? `${data.version} · build ${data.versionCode}` : '最新构建'
+        })
+        .catch(() => {
+          versionEl.textContent = '最新构建'
+        })
+    </script>
+  </body>
+</html>

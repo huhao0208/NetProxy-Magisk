@@ -7,6 +7,9 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/docs.yml'
+  workflow_run:
+    workflows: ['持续集成（构建与开发包）']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +25,7 @@ concurrency:
 jobs:
   build:
     name: 构建文档
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -50,6 +54,23 @@ jobs:
           NETPROXY_DOCS_BASE: /${{ github.event.repository.name }}/
         run: npm run build
         working-directory: docs
+
+      - name: 附带最新模块与管理器
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view fork-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::warning::尚未发布 fork-latest，跳过下载镜像"
+            exit 0
+          fi
+          gh release download fork-latest \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern NetProxy-Magisk.zip \
+            --pattern NetProxy.apk \
+            --pattern update.json \
+            --dir docs/.vitepress/dist \
+            --clobber
 
       - name: 上传站点产物
         uses: actions/upload-pages-artifact@v5
