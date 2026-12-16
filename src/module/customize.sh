@@ -325,8 +325,8 @@ copy_user_data_locked() {
     else
       cp -a "$LIVE_DIR/$entry" "$snapshot/current/$entry" || { failed=true; break; }
       if [ "$entry" = config ]; then
-        # 用户配置可包含核心持久状态；仅内置远程规则由本次安装包提供。
-        rm -rf "$snapshot/current/config/singbox/rules/remote" \
+        # 用户配置可包含核心持久状态；清理升级前遗留的旧遥测目录，内置远程规则由本次安装包提供。
+        rm -rf "$snapshot/current/config/telemetry" "$snapshot/current/config/singbox/rules/remote" \
           && cp -a "$MODPATH/config/singbox/rules/remote" "$snapshot/current/config/singbox/rules/remote" \
           || { failed=true; break; }
       fi
@@ -537,7 +537,7 @@ finish_install() {
   return "$result"
 }
 
-# 升级时将旧默认的 info 日志与 find_process 迁移为省电默认；进程/包名规则仍会自动启用查询。
+# 升级时将旧默认的 info 日志、find_process 与高频 Auto 测速迁移为省电默认；用户已自定义的项保持原样。
 migrate_core_defaults() {
   local config="$MODPATH/config/singbox/config.json" temp
   [ -f "$config" ] || return 0
@@ -545,6 +545,7 @@ migrate_core_defaults() {
   sed \
     -e 's/"level"[[:space:]]*:[[:space:]]*"info"/"level": "warn"/' \
     -e 's/"find_process"[[:space:]]*:[[:space:]]*true/"find_process": false/' \
+    -e 's/{[[:space:]]*"type":[[:space:]]*"urltest",[[:space:]]*"tag":[[:space:]]*"Auto",[[:space:]]*"outbounds":[[:space:]]*\["block"\],[[:space:]]*"use_all_providers":[[:space:]]*true[[:space:]]*}/{ "type": "urltest", "tag": "Auto", "outbounds": ["block"], "use_all_providers": true, "interval": "30m", "tolerance": 50, "idle_timeout": "30m" }/' \
     "$config" > "$temp" || { rm -f "$temp"; return 1; }
   if [ ! -s "$temp" ]; then
     rm -f "$temp"

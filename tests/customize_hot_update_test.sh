@@ -32,6 +32,8 @@ chown() { :; }
 chcon() { :; }
 pidof() { [ "${TEST_RUNNING:-false}" = true ]; }
 su() { [ "$1" = -c ]; sh -c "$2"; }
+file_perm() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+file_inode() { stat -c '%i' "$1" 2>/dev/null || stat -f '%i' "$1"; }
 
 # 参数: $1 TUN 接口名，用于区分快照来源。
 # 返回: 0=输出不含真实凭据的当前入站 JSON。
@@ -238,15 +240,14 @@ test_snapshot_modes() (
       assert_value "$STAGE/config/singbox/rules/custom/custom.json" current-local
       assert_value "$STAGE/config/singbox/cache.db" current-cache
       assert_value "$STAGE/config/singbox/custom-state/state.json" current-state
-      assert_value "$STAGE/config/telemetry/state.json" current-telemetry-queue
     else
       assert_inbound "$STAGE/config/inbound/inbound.json" package
       assert_module "$STAGE/config/module.json" package
       assert_value "$STAGE/config/singbox/rules/custom/custom.json" package-local
       assert_value "$STAGE/config/singbox/cache.db" package-cache
       assert_value "$STAGE/config/singbox/custom-state/state.json" package-state
-      [ ! -e "$STAGE/config/telemetry/state.json" ]
     fi
+    [ ! -e "$STAGE/config/telemetry" ]
     assert_value "$STAGE/config/singbox/rules/remote/test.srs" package-remote
     assert_value "$STAGE/runtime/config.json" package-runtime
     [ ! -e "$STAGE/data/catalog/staging/download.tmp" ]
@@ -267,6 +268,9 @@ test_core_battery_migration() (
   cat > "$LIVE/config/singbox/config.json" <<'JSON'
 {
   "log": { "level": "info" },
+  "outbounds": [
+    { "type": "urltest", "tag": "Auto", "outbounds": ["block"], "use_all_providers": true }
+  ],
   "route": { "find_process": true, "final": "Proxy" }
 }
 JSON
@@ -274,6 +278,8 @@ JSON
   copy_user_data_locked
   grep -Fq '"level": "warn"' "$STAGE/config/singbox/config.json"
   grep -Fq '"find_process": false' "$STAGE/config/singbox/config.json"
+  grep -Fq '"interval": "30m"' "$STAGE/config/singbox/config.json"
+  grep -Fq '"idle_timeout": "30m"' "$STAGE/config/singbox/config.json"
   grep -Fq '"final": "Proxy"' "$STAGE/config/singbox/config.json"
   [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
 
@@ -376,10 +382,10 @@ test_permissions() (
     MINGW*|MSYS*) printf '%s\n' 'NTFS 权限位不作断言，权限断言需在 Linux 执行' ;;
     *)
       for file in config/module.json config/inbound/inbound.json data/catalog/default/provider.json logs/service.log; do
-        [ "$(stat -c '%a' "$STAGE/$file")" = 600 ]
+        [ "$(file_perm "$STAGE/$file")" = 600 ]
       done
-      [ "$(stat -c '%a' "$STAGE/config")" = 700 ]
-      [ "$(stat -c '%a' "$STAGE/service.sh")" = 755 ]
+      [ "$(file_perm "$STAGE/config")" = 700 ]
+      [ "$(file_perm "$STAGE/service.sh")" = 755 ]
       ;;
   esac
   chcon() { return 1; }
@@ -512,11 +518,13 @@ test_hot_update() (
 
 test_hot_update_guards() (
   reset_modules
-  INSTALLER_PID="$$"
   sleep() { :; }
-  if apply_hot_update; then exit 1; fi
-  assert_value "$LIVE/module.prop" version=current
-  [ ! -s "$CALL_LOG" ]
+  if [ -d /proc ]; then
+    INSTALLER_PID="$$"
+    if apply_hot_update; then exit 1; fi
+    assert_value "$LIVE/module.prop" version=current
+    [ ! -s "$CALL_LOG" ]
+  fi
   INSTALLER_PID=99999999
   rm "$LIVE/update"
   if apply_hot_update; then exit 1; fi
@@ -606,9 +614,9 @@ test_linux_locks() (
   reset_modules
   with_user_data_locks copy_user_data_locked
   catalog_lock="$(find "$LIVE/data" -name '.catalog.netproxy-*.lock')"
-  inode="$(stat -c '%i' "$catalog_lock")"
-  config_inode="$(stat -c '%i' "$LIVE/config/module.json.lock")"
-  inbound_inode="$(stat -c '%i' "$LIVE/config/inbound/inbound.json.lock")"
+  inode="$(file_inode "$catalog_lock")"
+  config_inode="$(file_inode "$LIVE/config/module.json.lock")"
+  inbound_inode="$(file_inode "$LIVE/config/inbound/inbound.json.lock")"
   for busy in "$catalog_lock" "$LIVE/config/module.json.lock" "$LIVE/config/inbound/inbound.json.lock" "$WORKDIR/state/service.lock.flock"; do
     (
       exec 3>"$busy"
@@ -624,9 +632,9 @@ test_linux_locks() (
     if with_user_data_locks commit_hot_update; then exit 1; fi
   )
   with_user_data_locks commit_hot_update
-  [ "$(stat -c '%i' "$LIVE/data/${catalog_lock##*/}")" = "$inode" ]
-  [ "$(stat -c '%i' "$LIVE/config/module.json.lock")" = "$config_inode" ]
-  [ "$(stat -c '%i' "$LIVE/config/inbound/inbound.json.lock")" = "$inbound_inode" ]
+  [ "$(file_inode "$LIVE/data/${catalog_lock##*/}")" = "$inode" ]
+  [ "$(file_inode "$LIVE/config/module.json.lock")" = "$config_inode" ]
+  [ "$(file_inode "$LIVE/config/inbound/inbound.json.lock")" = "$inbound_inode" ]
   [ -f "$LIVE/data/${group_lock##*/}" ]
 )
 

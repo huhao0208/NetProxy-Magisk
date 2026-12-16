@@ -42,4 +42,4 @@ if [ -x "$MODDIR/bin/netproxyctl" ]; then
 fi
 stop_worker_processes
 
-rm -rf /dev/netproxy/subscriptions 2> /dev/null || true
+rm -rf /dev/netproxy 2> /dev/null || true

@@ -23,10 +23,9 @@ cp "$MODDIR/config/inbound/inbound.json" "$TEST_MODULE/config/inbound/inbound.js
 mkdir -p "$TEST_MODULE/config/singbox" "$TEST_MODULE/runtime"
 cp "$SINGBOX_DIR/config.json" "$TEST_MODULE/config/singbox/config.json"
 printf '%s\n' '{"inbounds":[],"providers":[],"outbounds":[]}' > "$TEST_MODULE/runtime/config.json"
-cp "$MODDIR/data/catalog/default/meta.json" "$CATALOG_DIR/default/meta.json"
-cp "$MODDIR/data/catalog/default/meta.json" "$CATALOG_DIR/secondary/meta.json"
-sed -i 's/"node_count": 0/"node_count": 1/' "$CATALOG_DIR/default/meta.json" "$CATALOG_DIR/secondary/meta.json"
-sed -i 's/"id": "default"/"id": "secondary"/; s/"name": "本地配置"/"name": "备用配置"/' "$CATALOG_DIR/secondary/meta.json"
+sed 's/"node_count": 0/"node_count": 1/' "$MODDIR/data/catalog/default/meta.json" > "$CATALOG_DIR/default/meta.json"
+sed 's/"node_count": 0/"node_count": 1/; s/"id": "default"/"id": "secondary"/; s/"name": "本地配置"/"name": "备用配置"/' \
+  "$MODDIR/data/catalog/default/meta.json" > "$CATALOG_DIR/secondary/meta.json"
 
 printf '%s\n' '{"outbounds":[{"type":"socks","tag":"SOCKS","server":"example.com","server_port":1080}]}' \
   > "$CATALOG_DIR/default/provider.json"
