@@ -6,6 +6,10 @@
 
 set -eu
 
+if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
+  7z() { command 7zz "$@"; }
+fi
+
 test "$#" -eq 3
 module="$(CDPATH= cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")"
 apk_dir="$(CDPATH= cd -- "$(dirname -- "$2")" && pwd)"

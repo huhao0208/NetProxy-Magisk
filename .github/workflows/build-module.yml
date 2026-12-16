@@ -97,6 +97,13 @@ jobs:
           signing-key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
           signing-key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      - name: 无签名密钥时按需验证 Android 源码
+        if: steps.signing.outputs.available != 'true' && inputs.verify-android
+        uses: ./.github/actions/verify-android
+        with:
+          build-manager: 'false'
+          verify: 'true'
+
       - name: 获取上游签名管理器
         if: steps.signing.outputs.available != 'true'
         shell: bash

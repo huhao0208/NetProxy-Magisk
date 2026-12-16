@@ -81,6 +81,8 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       COMMIT_COUNT: ${{ needs.build.outputs.commit_count }}
       MODULE_NAME: ${{ needs.build.outputs.module_name }}
+      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
       - name: 拉取提交记录
         uses: actions/checkout@v7
@@ -115,7 +117,7 @@ jobs:
           cp "$MODULE_NAME" NetProxy-Magisk.zip
           cp manager-assets/module/NetProxy.apk NetProxy.apk
           jq -n \
-            --arg version "Module ${VERSION}" \
+            --arg version "Module ${VERSION} (${SHORT_HASH})" \
             --argjson versionCode "${COMMIT_COUNT}" \
             --arg zipUrl "https://github.com/${{ github.repository }}/releases/download/fork-latest/${MODULE_NAME}" \
             --arg changelog "https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/main/FORK.md" \
@@ -132,7 +134,7 @@ jobs:
             echo "## 下载"
             echo
             echo "- 刷入模块（Magisk / KernelSU / APatch）：\`NetProxy-Magisk.zip\`"
-            echo "- 管理器 APK（沿用上游签名版本）：\`NetProxy.apk\`"
+            echo "- 管理器 APK（已签名）：\`NetProxy.apk\`"
             echo "- 版本化模块包：\`${MODULE_NAME}\`"
             echo "- 自更新清单：\`update.json\`"
             echo
@@ -171,7 +173,7 @@ jobs:
             "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk update.json
 
       - name: Telegram 构建成功通知
-        if: success()
+        if: success() && env.TG_BOT_TOKEN != '' && env.TG_CHAT_ID != ''
         continue-on-error: true
         uses: cbrgm/telegram-github-action@v1
         with:
@@ -197,8 +199,13 @@ jobs:
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
       - name: 失败通知
+        if: env.TG_BOT_TOKEN != '' && env.TG_CHAT_ID != ''
+        continue-on-error: true
         uses: cbrgm/telegram-github-action@v1
         with:
           token: ${{ secrets.TG_BOT_TOKEN }}

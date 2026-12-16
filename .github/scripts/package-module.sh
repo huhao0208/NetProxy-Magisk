@@ -6,6 +6,10 @@
 
 set -eu
 
+if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
+  7z() { command 7zz "$@"; }
+fi
+
 test "$#" -eq 3
 module_dir="$(CDPATH= cd -- "$1" && pwd)"
 mkdir -p "$2"

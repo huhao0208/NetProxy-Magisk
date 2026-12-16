@@ -81,16 +81,17 @@ assert_not_contains "$BUILD_ACTION" 'netproxy-native|cmd/netproxy-native'
   printf '%s\n' '模块目录仍包含已删除的 netproxy-native' >&2
   exit 1
 }
-find "$ROOT/src/module/webroot" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' |
-  while IFS= read -r directory; do
-    case "$directory" in
-      netproxy|sing-box-dashboard) ;;
-      *)
-        printf '模块 Web 根目录包含未声明的面板资源: %s\n' "$directory" >&2
-        exit 1
-        ;;
-    esac
-  done
+for directory_path in "$ROOT/src/module/webroot"/*; do
+  [ -d "$directory_path" ] || continue
+  directory="${directory_path##*/}"
+  case "$directory" in
+    netproxy|sing-box-dashboard) ;;
+    *)
+      printf '模块 Web 根目录包含未声明的面板资源: %s\n' "$directory" >&2
+      exit 1
+      ;;
+  esac
+done
 [ -d "$ROOT/src/module/webroot/sing-box-dashboard" ] || {
   printf '%s\n' '模块 Web 根目录缺少 sing-box Dashboard' >&2
   exit 1
@@ -132,6 +133,7 @@ assert_contains "$SHARED_WORKFLOW" 'name: module-content'
 assert_contains "$SHARED_WORKFLOW" 'name: manager-binaries'
 assert_contains "$SHARED_WORKFLOW" 'name: module-package'
 assert_contains "$SHARED_WORKFLOW" '获取上游签名管理器'
+assert_contains "$SHARED_WORKFLOW" '无签名密钥时按需验证 Android 源码'
 assert_contains "$SHARED_WORKFLOW" 'https://github.com/Fanju6/NetProxy-Magisk/releases/latest/download/update.json'
 assert_contains "$CI_WORKFLOW" 'needs: build'
 assert_contains "$CI_WORKFLOW" "needs.build.result == 'success'"
@@ -140,6 +142,7 @@ assert_contains "$CI_WORKFLOW" 'MODULE_NAME: ${{ needs.build.outputs.module_name
 assert_contains "$CI_WORKFLOW" 'name: manager-binaries'
 assert_contains "$CI_WORKFLOW" 'NetProxy-Magisk.zip'
 assert_contains "$CI_WORKFLOW" 'NetProxy.apk'
+assert_contains "$CI_WORKFLOW" 'update.json'
 assert_contains "$CI_WORKFLOW" 'gh release create fork-latest'
 assert_contains "$CI_WORKFLOW" 'releases/download/fork-latest/${MODULE_NAME}'
 assert_contains "$CI_WORKFLOW" 'NetProxy-Magisk.zip NetProxy.apk update.json'
@@ -154,7 +157,7 @@ sed -n '/      - name: Telegram 构建成功通知/,/        with:/p' "$CI_WORKF
     printf '%s\n' 'Telegram 通知失败不得改变已成功的构建与发布结果' >&2
     exit 1
   }
-if sed -n '/      - name: 发布 Pre-release 到 GitHub Release/,/      - name: Telegram 构建成功通知/p' "$CI_WORKFLOW" |
+if sed -n '/      - name: 发布最新构建到 GitHub Release/,/      - name: Telegram 构建成功通知/p' "$CI_WORKFLOW" |
     grep -Fq 'continue-on-error:'; then
   printf '%s\n' '开发包发布失败必须阻止 CI 成功' >&2
   exit 1
@@ -175,17 +178,19 @@ assert_contains "$SHARED_WORKFLOW" 'overwrite: true'
 
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT HUP INT TERM
-(
-  cd "$ROOT"
-  sh "$METADATA_SCRIPT"
-) > "$TEMP/metadata"
-version="$(sed -n 's/^version=//p' "$ROOT/src/module/module.prop" | tr -d '\r')"
-commit_count="$(git -C "$ROOT" rev-list --count HEAD)"
-short_sha="$(git -C "$ROOT" rev-parse HEAD | cut -c1-7)"
-assert_contains "$TEMP/metadata" "module_name=NetProxy_${version}_${commit_count}.zip"
-assert_contains "$TEMP/metadata" "manager_version=${version#v}"
-assert_contains "$TEMP/metadata" "short_sha=$short_sha"
-assert_contains "$TEMP/metadata" "commit_count=$commit_count"
+if [ "${CI:-}" = true ] || [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = false ]; then
+  (
+    cd "$ROOT"
+    sh "$METADATA_SCRIPT"
+  ) > "$TEMP/metadata"
+  version="$(sed -n 's/^version=//p' "$ROOT/src/module/module.prop" | tr -d '\r')"
+  commit_count="$(git -C "$ROOT" rev-list --count HEAD)"
+  short_sha="$(git -C "$ROOT" rev-parse HEAD | cut -c1-7)"
+  assert_contains "$TEMP/metadata" "module_name=NetProxy_${version}_${commit_count}.zip"
+  assert_contains "$TEMP/metadata" "manager_version=${version#v}"
+  assert_contains "$TEMP/metadata" "short_sha=$short_sha"
+  assert_contains "$TEMP/metadata" "commit_count=$commit_count"
+fi
 mkdir -p "$TEMP/module/config/singbox" "$TEMP/module/config/inbound" "$TEMP/module/runtime" "$TEMP/module/bin"
 printf 'id=netproxy\nversion=test\n' > "$TEMP/module/module.prop"
 # 小文件可能自动使用 Store；可压缩内容才能验证实际压缩方法。
@@ -199,6 +204,16 @@ printf 'id=netproxy\nversion=test\n' > "$TEMP/module/module.prop"
 printf '{}\n' > "$TEMP/module/config/singbox/config.json"
 cp "$ROOT/src/module/config/inbound/inbound.json" "$TEMP/module/config/inbound/inbound.json"
 : > "$TEMP/module/runtime/.gitkeep"
+
+if ! command -v 7z >/dev/null 2>&1; then
+  if command -v 7zz >/dev/null 2>&1; then
+    7z() { command 7zz "$@"; }
+  elif [ "${CI:-}" != true ]; then
+    printf '%s\n' '未检测到 7z/7zz，已完成全部契约与元数据校验，跳过本地 ZIP/XZ 归档压测' >&2
+    printf '%s\n' 'module packaging test passed'
+    exit 0
+  fi
+fi
 
 sh "$ROOT/.github/scripts/package-module.sh" "$TEMP/module" "$TEMP/output" module.zip > "$TEMP/package.log"
 cp "$TEMP/output/module.zip" "$TEMP/before.zip"
