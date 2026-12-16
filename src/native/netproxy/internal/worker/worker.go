@@ -9,8 +9,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
@@ -152,6 +154,7 @@ func Run(ctx context.Context, options Options, wake <-chan struct{}, logger *log
 	logWorker(logger, "INFO", "worker.run", "started", "后台 Worker 已启动")
 	consecutiveFailures := 0
 	retries := make(map[string]subscriptionRetry)
+	initialIdleReclaimPending := true
 	for {
 		var configErr error
 		watch := options.NetworkWatchEnabled && options.NetworkEvaluate != nil
@@ -182,8 +185,9 @@ func Run(ctx context.Context, options Options, wake <-chan struct{}, logger *log
 		}
 		now := options.Now()
 		err := configErr
+		var dueSummary Summary
 		if err == nil {
-			_, err = runDue(ctx, options, now, logger, retries)
+			dueSummary, err = runDue(ctx, options, now, logger, retries)
 		}
 		var nearest int64
 		if err == nil {
@@ -213,6 +217,11 @@ func Run(ctx context.Context, options Options, wake <-chan struct{}, logger *log
 		if delay < time.Second {
 			delay = time.Second
 		}
+		// 完成开机首轮或订阅批量解析后进入长休眠前，主动向内核归还空闲物理页（MADV_DONTNEED）。
+		if options.NewTimer == nil && delay >= 30*time.Second && (initialIdleReclaimPending || len(dueSummary.Updated)+len(dueSummary.Failed) > 0) {
+			initialIdleReclaimPending = false
+			reclaimWorkerIdleMemory()
+		}
 		timer := newTimer(options, delay)
 	wait:
 		for {
@@ -229,6 +238,17 @@ func Run(ctx context.Context, options Options, wake <-chan struct{}, logger *log
 			}
 		}
 	}
+}
+
+var lastWorkerMemoryReclaimUnix atomic.Int64
+
+func reclaimWorkerIdleMemory() {
+	now := time.Now().Unix()
+	previous := lastWorkerMemoryReclaimUnix.Load()
+	if now-previous < 15 || !lastWorkerMemoryReclaimUnix.CompareAndSwap(previous, now) {
+		return
+	}
+	debug.FreeOSMemory()
 }
 
 func subscriptionSchedule(ctx context.Context, root string, now int64, retries map[string]subscriptionRetry) (catalog.ScheduleResult, error) {

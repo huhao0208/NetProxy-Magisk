@@ -17,7 +17,6 @@ import (
 	"os"
 	"runtime"
 	"runtime/metrics"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,6 +39,7 @@ const (
 type Server struct {
 	options          moduleapp.Options
 	config           apiconfig.Config
+	bearerToken      []byte
 	mux              *http.ServeMux
 	instance         string
 	version          string
@@ -68,7 +68,7 @@ func New(options moduleapp.Options, config apiconfig.Config) (*Server, error) {
 	if _, err := rand.Read(identity[:]); err != nil {
 		return nil, err
 	}
-	s := &Server{options: options, config: config, mux: http.NewServeMux(),
+	s := &Server{options: options, config: config, bearerToken: []byte("Bearer " + config.Secret), mux: http.NewServeMux(),
 		instance: hex.EncodeToString(identity[:]), expensive: make(chan struct{}, 4), writeSlots: make(chan struct{}, 8),
 		platform: androidplatform.Client{DEX: paths.New(options.ModuleDir).AndroidPlatformDEX()}, appSlots: make(chan struct{}, 1)}
 	s.lifetime, s.stopEvents = context.WithCancel(context.Background())
@@ -173,24 +173,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Vary", "Origin")
 	}
-	query, queryErr := url.ParseQuery(r.URL.RawQuery)
-	if queryErr != nil {
-		writeResult(w, http.StatusBadRequest, contract.Result{Schema: 1, Code: "api.query_invalid", Message: "查询参数无效"})
-		return
-	}
-	for key, values := range query {
-		if len(values) != 1 || slices.Contains([]string{"token", "secret", "access_token"}, strings.ToLower(key)) {
+	hasQuery := false
+	if r.URL.RawQuery != "" {
+		valid, credentialInQuery, nonEmpty := validateRawQuery(r.URL.RawQuery)
+		if !valid {
+			writeResult(w, http.StatusBadRequest, contract.Result{Schema: 1, Code: "api.query_invalid", Message: "查询参数无效"})
+			return
+		}
+		if credentialInQuery {
 			writeResult(w, http.StatusBadRequest, contract.Result{Schema: 1, Code: "api.query_invalid", Message: "查询参数无效，凭据只能通过 Authorization 传递"})
 			return
 		}
+		hasQuery = nonEmpty
 	}
 	authorization := r.Header.Values("Authorization")
 	provision := r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/provision"
-	if provision && (r.Header.Get("Origin") != "" || len(query) != 0 || len(authorization) != 0) {
+	if provision && (r.Header.Get("Origin") != "" || hasQuery || len(authorization) != 0) {
 		writeResult(w, http.StatusForbidden, contract.Result{Schema: 1, Code: "api.provision_invalid", Message: "自动连接请求无效"})
 		return
 	}
-	if !provision && (len(authorization) != 1 || subtle.ConstantTimeCompare([]byte(authorization[0]), []byte("Bearer "+s.config.Secret)) != 1) {
+	if !provision && (len(authorization) != 1 || subtle.ConstantTimeCompare([]byte(authorization[0]), s.bearerToken) != 1) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeResult(w, http.StatusUnauthorized, contract.Result{Schema: 1, Code: "api.unauthorized", Message: "需要有效的管理接口凭据"})
 		return
@@ -292,21 +294,92 @@ func failureStatus(code string, err error) int {
 	}
 }
 
+var responseBufferPool = sync.Pool{
+	New: func() any {
+		return bytes.NewBuffer(make([]byte, 0, 512))
+	},
+}
+
+// validateRawQuery 在不分配 map 的情况下完成 url.ParseQuery 等价的语法、重复键与敏感键检查。
+func validateRawQuery(raw string) (valid bool, rejectedKey bool, hasParams bool) {
+	if strings.IndexByte(raw, ';') >= 0 {
+		return false, false, false
+	}
+	var seenStack [8]string
+	seenCount := 0
+	var seenMap map[string]struct{}
+	for part := range strings.SplitSeq(raw, "&") {
+		if part == "" {
+			continue
+		}
+		hasParams = true
+		rawKey, rawValue, _ := strings.Cut(part, "=")
+		key := rawKey
+		if strings.ContainsAny(rawKey, "%+") {
+			unescaped, err := url.QueryUnescape(rawKey)
+			if err != nil {
+				return false, false, false
+			}
+			key = unescaped
+		}
+		if strings.ContainsAny(rawValue, "%+") {
+			if _, err := url.QueryUnescape(rawValue); err != nil {
+				return false, false, false
+			}
+		}
+		if strings.EqualFold(key, "token") || strings.EqualFold(key, "secret") || strings.EqualFold(key, "access_token") {
+			return true, true, true
+		}
+		if seenMap != nil {
+			if _, dup := seenMap[key]; dup {
+				return true, true, true
+			}
+			seenMap[key] = struct{}{}
+			continue
+		}
+		for index := range seenCount {
+			if seenStack[index] == key {
+				return true, true, true
+			}
+		}
+		if seenCount < len(seenStack) {
+			seenStack[seenCount] = key
+			seenCount++
+		} else {
+			seenMap = make(map[string]struct{}, len(seenStack)+4)
+			for index := range seenCount {
+				seenMap[seenStack[index]] = struct{}{}
+			}
+			seenMap[key] = struct{}{}
+		}
+	}
+	return true, false, hasParams
+}
+
 func writeResult(w http.ResponseWriter, status int, response contract.Result) {
 	if status >= 400 {
 		w.Header().Set("Connection", "close")
 		// 拒绝请求后不再等待正文，避免自动 drain 被未鉴权慢客户端占住。
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now())
 	}
-	content, err := json.Marshal(response, json.Deterministic(true))
-	if err != nil {
+	buffer := responseBufferPool.Get().(*bytes.Buffer)
+	buffer.Reset()
+	defer func() {
+		// 限制池内常驻缓冲区上限，避免大响应长期占用 Worker 软内存预算。
+		if buffer.Cap() <= 64<<10 {
+			responseBufferPool.Put(buffer)
+		}
+	}()
+	if err := json.MarshalWrite(buffer, response, json.Deterministic(true)); err != nil {
 		status = http.StatusInternalServerError
-		content = []byte(`{"schema":1,"ok":false,"code":"api.encode_failed","message":"管理接口响应编码失败"}`)
+		buffer.Reset()
+		buffer.WriteString(`{"schema":1,"ok":false,"code":"api.encode_failed","message":"管理接口响应编码失败"}`)
 	}
+	buffer.WriteByte('\n')
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = w.Write(append(content, '\n'))
+	_, _ = w.Write(buffer.Bytes())
 }
 
 func decodeRequest(r *http.Request, target any) error {

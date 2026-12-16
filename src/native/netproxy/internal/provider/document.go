@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,9 +11,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
+	"sync"
 
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
@@ -351,6 +352,29 @@ func Select(document Document, tag string) (Document, bool) {
 	return selected, len(selected.Outbounds)+len(selected.Endpoints) > 0
 }
 
+var summaryDecoderPool = sync.Pool{
+	New: func() any {
+		return jsontext.NewDecoder(bytes.NewReader(nil))
+	},
+}
+
+func acquireSummaryDecoder(reader io.Reader) *jsontext.Decoder {
+	decoder := summaryDecoderPool.Get().(*jsontext.Decoder)
+	decoder.Reset(reader)
+	return decoder
+}
+
+func releaseSummaryDecoder(decoder *jsontext.Decoder) {
+	decoder.Reset(bytes.NewReader(nil))
+	summaryDecoderPool.Put(decoder)
+}
+
+func sortSummaries(summaries []NodeSummary) {
+	slices.SortStableFunc(summaries, func(a, b NodeSummary) int {
+		return strings.Compare(a.Tag, b.Tag)
+	})
+}
+
 func Inspect(document Document) []NodeSummary {
 	summaries := make([]NodeSummary, 0, len(document.Outbounds)+len(document.Endpoints))
 	for _, outbound := range document.Outbounds {
@@ -365,24 +389,27 @@ func Inspect(document Document) []NodeSummary {
 	for _, endpoint := range document.Endpoints {
 		summaries = append(summaries, NodeSummary{Tag: endpoint.Tag, Protocol: endpoint.Type})
 	}
-	sort.SliceStable(summaries, func(i, j int) bool { return summaries[i].Tag < summaries[j].Tag })
+	sortSummaries(summaries)
 	return summaries
 }
 
 // InspectFile 流式读取 Provider 的安全摘要，不构造完整协议配置。
 // Provider 的完整类型校验由写入事务和 sing-box check 负责；列表读取只需要公开字段。
 func InspectFile(ctx context.Context, path string) ([]NodeSummary, error) {
-	file, err := os.Open(path)
+	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-
-	summaries, err := readFileSummaries(ctx, file)
+	estimated := max(4, len(content)/128)
+	summaries := make([]NodeSummary, 0, estimated)
+	err = walkFileSummariesWithCap(ctx, bytes.NewReader(content), estimated, func(summary NodeSummary) bool {
+		summaries = append(summaries, summary)
+		return true
+	})
 	if err != nil {
 		return nil, err
 	}
-	sort.SliceStable(summaries, func(i, j int) bool { return summaries[i].Tag < summaries[j].Tag })
+	sortSummaries(summaries)
 	return summaries, nil
 }
 
@@ -403,13 +430,97 @@ func FileContainsTag(ctx context.Context, path, tag string) (bool, error) {
 }
 
 type summaryFields struct {
-	Type       string `json:"type"`
-	Tag        string `json:"tag"`
-	Server     string `json:"server"`
-	ServerPort uint16 `json:"server_port"`
+	Type       string
+	Tag        string
+	Server     string
+	ServerPort uint16
+	serverDone bool
 }
 
-func readSummaryFields(decoder *jsontext.Decoder) (summaryFields, error) {
+// serverMaskCache 在单个 Provider 文件内复用最近一次脱敏后的服务器地址，减少同域名/同 IP 节点的重复脱敏分配。
+type serverMaskCache struct {
+	rawBuf [256]byte
+	rawLen int
+	masked string
+	valid  bool
+}
+
+func (c *serverMaskCache) resolve(rawQuoted []byte) (string, error) {
+	if len(rawQuoted) < 2 || rawQuoted[0] != '"' {
+		return "", errors.New("node field \"server\" must be a string")
+	}
+	if c.valid && len(rawQuoted) == c.rawLen && bytes.Equal(rawQuoted, c.rawBuf[:c.rawLen]) {
+		return c.masked, nil
+	}
+	unquoted, err := decodeJSONString(rawQuoted)
+	if err != nil {
+		return "", err
+	}
+	masked := displayServer(unquoted)
+	if len(rawQuoted) <= len(c.rawBuf) {
+		c.rawLen = copy(c.rawBuf[:], rawQuoted)
+		c.masked = masked
+		c.valid = true
+	}
+	return masked, nil
+}
+
+func decodeJSONString(rawQuoted []byte) (string, error) {
+	if len(rawQuoted) < 2 || rawQuoted[0] != '"' || rawQuoted[len(rawQuoted)-1] != '"' {
+		return "", errors.New("JSON value must be a string")
+	}
+	inner := rawQuoted[1 : len(rawQuoted)-1]
+	if bytes.IndexByte(inner, '\\') < 0 {
+		return string(inner), nil
+	}
+	var decoded string
+	if err := json.Unmarshal(rawQuoted, &decoded); err != nil {
+		return "", err
+	}
+	return decoded, nil
+}
+
+func decodeProtocolString(rawQuoted []byte) (string, error) {
+	if len(rawQuoted) < 2 || rawQuoted[0] != '"' {
+		return "", errors.New("node field \"type\" must be a string")
+	}
+	// 常见协议直接映射静态常量字符串，避免每节点重复分配协议名。
+	switch string(rawQuoted) {
+	case `"socks"`:
+		return "socks", nil
+	case `"vmess"`:
+		return "vmess", nil
+	case `"vless"`:
+		return "vless", nil
+	case `"trojan"`:
+		return "trojan", nil
+	case `"shadowsocks"`:
+		return "shadowsocks", nil
+	case `"hysteria2"`:
+		return "hysteria2", nil
+	case `"hysteria"`:
+		return "hysteria", nil
+	case `"tuic"`:
+		return "tuic", nil
+	case `"naive"`:
+		return "naive", nil
+	case `"anytls"`:
+		return "anytls", nil
+	case `"http"`:
+		return "http", nil
+	case `"wireguard"`:
+		return "wireguard", nil
+	case `"tailscale"`:
+		return "tailscale", nil
+	case `"ssh"`:
+		return "ssh", nil
+	default:
+		return decodeJSONString(rawQuoted)
+	}
+}
+
+// readSummaryFields 在 jsontext.Decoder 默认禁止重复键与非法 UTF-8 的前提下，以最小分配提取节点摘要并严格校验字段类型。
+func readSummaryFields(decoder *jsontext.Decoder, section string, cache *serverMaskCache) (summaryFields, error) {
 	var fields summaryFields
 	token, err := decoder.ReadToken()
 	if err != nil {
@@ -418,62 +529,69 @@ func readSummaryFields(decoder *jsontext.Decoder) (summaryFields, error) {
 	if token.Kind() != jsontext.KindBeginObject {
 		return fields, errors.New("node must be a JSON object")
 	}
-	var seenKeys [16]string
-	seenCount := 0
-	seenOverflow := map[string]struct{}(nil)
-	checkDuplicate := func(key string) error {
-		if seenOverflow != nil {
-			if _, exists := seenOverflow[key]; exists {
-				return fmt.Errorf("duplicate object member name %q", key)
-			}
-			seenOverflow[key] = struct{}{}
-			return nil
-		}
-		for index := range seenCount {
-			if seenKeys[index] == key {
-				return fmt.Errorf("duplicate object member name %q", key)
-			}
-		}
-		if seenCount < len(seenKeys) {
-			seenKeys[seenCount] = key
-			seenCount++
-			return nil
-		}
-		seenOverflow = make(map[string]struct{}, len(seenKeys)+4)
-		for index := range seenCount {
-			seenOverflow[seenKeys[index]] = struct{}{}
-		}
-		if _, exists := seenOverflow[key]; exists {
-			return fmt.Errorf("duplicate object member name %q", key)
-		}
-		seenOverflow[key] = struct{}{}
-		return nil
-	}
 	for decoder.PeekKind() != jsontext.KindEndObject {
-		keyToken, err := decoder.ReadToken()
+		keyRaw, err := decoder.ReadValue()
 		if err != nil {
 			return fields, err
 		}
-		key := keyToken.String()
-		if err := checkDuplicate(key); err != nil {
-			return fields, err
+		var fieldKey string
+		switch string(keyRaw) {
+		case `"type"`:
+			fieldKey = "type"
+		case `"tag"`:
+			fieldKey = "tag"
+		case `"server"`:
+			fieldKey = "server"
+		case `"server_port"`:
+			fieldKey = "server_port"
+		default:
+			if bytes.IndexByte(keyRaw, '\\') >= 0 {
+				unescaped, err := decodeJSONString(keyRaw)
+				if err != nil {
+					return fields, err
+				}
+				switch unescaped {
+				case "type", "tag", "server", "server_port":
+					fieldKey = unescaped
+				}
+			}
 		}
-		switch key {
-		case "type", "tag", "server":
-			valueToken, err := decoder.ReadToken()
+		switch fieldKey {
+		case "type":
+			valueRaw, err := decoder.ReadValue()
 			if err != nil {
 				return fields, err
 			}
-			if valueToken.Kind() != jsontext.KindString {
-				return fields, fmt.Errorf("node field %q must be a string", key)
+			fields.Type, err = decodeProtocolString(valueRaw)
+			if err != nil {
+				return fields, err
 			}
-			switch key {
-			case "type":
-				fields.Type = valueToken.String()
-			case "tag":
-				fields.Tag = valueToken.String()
-			case "server":
-				fields.Server = valueToken.String()
+		case "tag":
+			valueRaw, err := decoder.ReadValue()
+			if err != nil {
+				return fields, err
+			}
+			if len(valueRaw) < 2 || valueRaw[0] != '"' {
+				return fields, errors.New("node field \"tag\" must be a string")
+			}
+			fields.Tag, err = decodeJSONString(valueRaw)
+			if err != nil {
+				return fields, err
+			}
+		case "server":
+			valueRaw, err := decoder.ReadValue()
+			if err != nil {
+				return fields, err
+			}
+			if len(valueRaw) < 2 || valueRaw[0] != '"' {
+				return fields, errors.New("node field \"server\" must be a string")
+			}
+			if section == "outbounds" {
+				fields.Server, err = cache.resolve(valueRaw)
+				if err != nil {
+					return fields, err
+				}
+				fields.serverDone = true
 			}
 		case "server_port":
 			valueToken, err := decoder.ReadToken()
@@ -483,8 +601,8 @@ func readSummaryFields(decoder *jsontext.Decoder) (summaryFields, error) {
 			if valueToken.Kind() != jsontext.KindNumber {
 				return fields, errors.New("node field \"server_port\" must be a number")
 			}
-			port, err := strconv.ParseUint(valueToken.String(), 10, 16)
-			if err != nil {
+			port, err := valueToken.Uint()
+			if err != nil || port > 65535 {
 				return fields, errors.New("node field \"server_port\" must be a valid port")
 			}
 			fields.ServerPort = uint16(port)
@@ -501,7 +619,12 @@ func readSummaryFields(decoder *jsontext.Decoder) (summaryFields, error) {
 }
 
 func walkFileSummaries(ctx context.Context, reader io.Reader, visit func(NodeSummary) bool) error {
-	decoder := jsontext.NewDecoder(reader)
+	return walkFileSummariesWithCap(ctx, reader, 16, visit)
+}
+
+func walkFileSummariesWithCap(ctx context.Context, reader io.Reader, tagCap int, visit func(NodeSummary) bool) error {
+	decoder := acquireSummaryDecoder(reader)
+	defer releaseSummaryDecoder(decoder)
 	token, err := decoder.ReadToken()
 	if err != nil {
 		return err
@@ -509,8 +632,9 @@ func walkFileSummaries(ctx context.Context, reader io.Reader, visit func(NodeSum
 	if token.Kind() != jsontext.KindBeginObject {
 		return errors.New("provider document must be a JSON object")
 	}
-	seenSections := make(map[string]struct{}, 2)
-	seenTags := make(map[string]struct{})
+	var seenOutbounds, seenEndpoints bool
+	seenTags := make(map[string]struct{}, tagCap)
+	var serverCache serverMaskCache
 	for decoder.PeekKind() != jsontext.KindEndObject {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -520,11 +644,18 @@ func walkFileSummaries(ctx context.Context, reader io.Reader, visit func(NodeSum
 			return err
 		}
 		name := nameToken.String()
-		if _, exists := seenSections[name]; exists {
-			return fmt.Errorf("duplicate provider field %q", name)
-		}
-		seenSections[name] = struct{}{}
-		if name != "outbounds" && name != "endpoints" {
+		switch name {
+		case "outbounds":
+			if seenOutbounds {
+				return fmt.Errorf("duplicate provider field %q", name)
+			}
+			seenOutbounds = true
+		case "endpoints":
+			if seenEndpoints {
+				return fmt.Errorf("duplicate provider field %q", name)
+			}
+			seenEndpoints = true
+		default:
 			return fmt.Errorf("unsupported provider field %q", name)
 		}
 		begin, err := decoder.ReadToken()
@@ -538,7 +669,7 @@ func walkFileSummaries(ctx context.Context, reader io.Reader, visit func(NodeSum
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			fields, err := readSummaryFields(decoder)
+			fields, err := readSummaryFields(decoder, name, &serverCache)
 			if err != nil {
 				return err
 			}
@@ -566,67 +697,6 @@ func walkFileSummaries(ctx context.Context, reader io.Reader, visit func(NodeSum
 	return nil
 }
 
-func readFileSummaries(ctx context.Context, reader io.Reader) ([]NodeSummary, error) {
-	decoder := jsontext.NewDecoder(reader)
-	token, err := decoder.ReadToken()
-	if err != nil {
-		return nil, err
-	}
-	if token.Kind() != jsontext.KindBeginObject {
-		return nil, errors.New("provider document must be a JSON object")
-	}
-	seenSections := make(map[string]struct{}, 2)
-	seenTags := make(map[string]struct{})
-	var summaries []NodeSummary
-	for decoder.PeekKind() != jsontext.KindEndObject {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		nameToken, err := decoder.ReadToken()
-		if err != nil {
-			return nil, err
-		}
-		name := nameToken.String()
-		if _, exists := seenSections[name]; exists {
-			return nil, fmt.Errorf("duplicate provider field %q", name)
-		}
-		seenSections[name] = struct{}{}
-		if name != "outbounds" && name != "endpoints" {
-			return nil, fmt.Errorf("unsupported provider field %q", name)
-		}
-		if decoder.PeekKind() != jsontext.KindBeginArray {
-			return nil, fmt.Errorf("provider field %q must be an array", name)
-		}
-		var nodes []summaryFields
-		if err := json.UnmarshalDecode(decoder, &nodes); err != nil {
-			return nil, err
-		}
-		if summaries == nil && len(nodes) > 0 {
-			summaries = make([]NodeSummary, 0, len(nodes))
-		}
-		for _, fields := range nodes {
-			summary, err := validateSummaryFields(fields, name, seenTags)
-			if err != nil {
-				return nil, err
-			}
-			summaries = append(summaries, summary)
-		}
-	}
-	if _, err := decoder.ReadToken(); err != nil {
-		return nil, err
-	}
-	if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return nil, errors.New("provider document contains multiple JSON values")
-		}
-		return nil, err
-	}
-	if summaries == nil {
-		summaries = []NodeSummary{}
-	}
-	return summaries, nil
-}
-
 func validateSummaryFields(fields summaryFields, section string, seenTags map[string]struct{}) (NodeSummary, error) {
 	if strings.TrimSpace(fields.Type) == "" {
 		return NodeSummary{}, fmt.Errorf("%s node is missing type", section)
@@ -636,10 +706,28 @@ func validateSummaryFields(fields summaryFields, section string, seenTags map[st
 	}
 	summary := NodeSummary{Tag: fields.Tag, Protocol: fields.Type}
 	if section == "outbounds" {
-		summary.Server = displayServer(fields.Server)
+		if fields.serverDone {
+			summary.Server = fields.Server
+		} else {
+			summary.Server = displayServer(fields.Server)
+		}
 		summary.Port = fields.ServerPort
 	}
 	return summary, nil
+}
+
+// mayBeIPLiteral 快速排除不可能为 IPv4/IPv6 字面量的纯域名，避免每节点调用 net.ParseIP。
+func mayBeIPLiteral(server string) bool {
+	if strings.IndexByte(server, ':') >= 0 {
+		return true
+	}
+	for index := 0; index < len(server); index++ {
+		ch := server[index]
+		if (ch < '0' || ch > '9') && ch != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 func displayServer(server string) string {
@@ -647,21 +735,23 @@ func displayServer(server string) string {
 	if server == "" {
 		return ""
 	}
-	if address := net.ParseIP(server); address != nil {
-		if address.To4() != nil {
-			first := strings.IndexByte(server, '.')
-			if first >= 0 {
-				second := strings.IndexByte(server[first+1:], '.')
-				if second >= 0 {
-					return server[:first+1+second] + ".*.*"
+	if mayBeIPLiteral(server) {
+		if address := net.ParseIP(server); address != nil {
+			if address.To4() != nil {
+				first := strings.IndexByte(server, '.')
+				if first >= 0 {
+					second := strings.IndexByte(server[first+1:], '.')
+					if second >= 0 {
+						return server[:first+1+second] + ".*.*"
+					}
 				}
-			}
-		} else {
-			first := strings.IndexByte(server, ':')
-			if first >= 0 {
-				second := strings.IndexByte(server[first+1:], ':')
-				if second >= 0 {
-					return server[:first+1+second] + ":*"
+			} else {
+				first := strings.IndexByte(server, ':')
+				if first >= 0 {
+					second := strings.IndexByte(server[first+1:], ':')
+					if second >= 0 {
+						return server[:first+1+second] + ":*"
+					}
 				}
 			}
 		}

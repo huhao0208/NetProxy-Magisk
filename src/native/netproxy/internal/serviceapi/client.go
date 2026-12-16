@@ -1,6 +1,7 @@
 package serviceapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -344,7 +345,7 @@ func (c *Client) doRequest(ctx context.Context, method string, payload []byte, f
 	var firstData []byte
 	err := c.readResponse(ctx, method, payload, func(content []byte) (bool, error) {
 		if firstData == nil {
-			firstData = content
+			firstData = bytes.Clone(content)
 		}
 		return firstDataFrameOnly, nil
 	})
@@ -401,12 +402,17 @@ func (c *Client) readResponse(ctx context.Context, method string, payload []byte
 		return err
 	}
 
+	buffered := bufio.NewReaderSize(response.Body, 4096)
+	var scratch []byte
 	receivedData := false
 	for {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		content, trailer, readErr := readFrame(response.Body)
+		var content []byte
+		var trailer bool
+		var readErr error
+		content, scratch, trailer, readErr = readFrameBuffered(buffered, scratch)
 		if err = ctx.Err(); err != nil {
 			return err
 		}
@@ -432,32 +438,46 @@ func (c *Client) readResponse(ctx context.Context, method string, payload []byte
 }
 
 func readFrame(reader io.Reader) ([]byte, bool, error) {
+	content, _, trailer, err := readFrameBuffered(reader, nil)
+	return content, trailer, err
+}
+
+// readFrameBuffered 复用最大 64 KiB 的流式帧缓冲，消除每秒状态流的小帧切片分配。
+func readFrameBuffered(reader io.Reader, scratch []byte) ([]byte, []byte, bool, error) {
 	var header [5]byte
 	if n, err := io.ReadFull(reader, header[:]); err != nil {
 		if n > 0 && errors.Is(err, io.EOF) {
 			err = io.ErrUnexpectedEOF
 		}
-		return nil, false, err
+		return nil, scratch, false, err
 	}
 	length := binary.BigEndian.Uint32(header[1:])
 	if length > maxFrameSize {
-		return nil, false, fmt.Errorf("Service API frame is too large: %d", length)
+		return nil, scratch, false, fmt.Errorf("Service API frame is too large: %d", length)
 	}
-	content := make([]byte, length)
+	var content []byte
+	if int(length) <= cap(scratch) {
+		content = scratch[:length]
+	} else {
+		content = make([]byte, length)
+		if length <= 64<<10 {
+			scratch = content
+		}
+	}
 	if _, err := io.ReadFull(reader, content); err != nil {
 		// 已读到帧头时，即使正文一个字节都没有，也不是正常的帧边界 EOF。
 		if errors.Is(err, io.EOF) {
 			err = io.ErrUnexpectedEOF
 		}
-		return nil, false, err
+		return nil, scratch, false, err
 	}
 	if header[0]&0x80 != 0 {
-		return nil, true, parseTrailer(content)
+		return nil, scratch, true, parseTrailer(content)
 	}
 	if header[0] != 0 {
-		return nil, false, fmt.Errorf("unsupported Service API frame flag: 0x%02x", header[0])
+		return nil, scratch, false, fmt.Errorf("unsupported Service API frame flag: 0x%02x", header[0])
 	}
-	return content, false, nil
+	return content, scratch, false, nil
 }
 
 func parseTrailer(content []byte) error {

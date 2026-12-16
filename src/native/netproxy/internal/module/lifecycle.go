@@ -338,7 +338,7 @@ func reloadConfigSnapshot(ctx context.Context, options Options, journal configAp
 	if _, err := os.Stat(prepared.Config); err != nil {
 		return fmt.Errorf("旧运行时配置快照不可用: %w", err)
 	}
-	if !service.ProcessRunning(options.SingBoxPath) {
+	if !service.ProcessRunningWithState(options.SingBoxPath, options.StateFile) {
 		return startPreparedService(ctx, options, prepared)
 	}
 	return reloadPreparedService(ctx, options, prepared)

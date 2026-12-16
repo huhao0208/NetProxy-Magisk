@@ -33,29 +33,79 @@ var (
 
 // RedactText 对日志、配置和诊断文本使用统一的凭据脱敏规则。
 func RedactText(value string) string {
-	var document any
-	if json.Unmarshal([]byte(value), &document) == nil {
-		switch document.(type) {
-		case map[string]any, []any:
-			redactJSON(document, "")
-			if encoded, err := json.Marshal(document, json.Deterministic(true), jsontext.WithIndent("  ")); err == nil {
-				value = string(encoded) + "\n"
+	if trimmed := strings.TrimSpace(value); strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+		var document any
+		if json.Unmarshal([]byte(trimmed), &document) == nil {
+			switch document.(type) {
+			case map[string]any, []any:
+				redactJSON(document, "")
+				if encoded, err := json.Marshal(document, json.Deterministic(true), jsontext.WithIndent("  ")); err == nil {
+					value = string(encoded) + "\n"
+				}
 			}
 		}
 	}
 	value = redactPEM(value)
-	value = urlCredentialPattern.ReplaceAllString(value, `$1***@`)
-	value = querySecretPattern.ReplaceAllString(value, `${1}***`)
-	value = authorizationPattern.ReplaceAllString(value, `${1}***`)
-	value = lineSecretPattern.ReplaceAllString(value, `${1}***`)
-	value = httpURLPattern.ReplaceAllString(value, "[订阅链接已隐藏]")
-	value = otherURLPattern.ReplaceAllString(value, "[节点链接已隐藏]")
+	hasScheme := strings.Contains(value, "://")
+	hasColon := strings.IndexByte(value, ':') >= 0
+	hasEquals := strings.IndexByte(value, '=') >= 0
+	if hasScheme {
+		value = urlCredentialPattern.ReplaceAllString(value, `$1***@`)
+	}
+	if hasEquals {
+		value = querySecretPattern.ReplaceAllString(value, `${1}***`)
+	}
+	if hasColon {
+		value = authorizationPattern.ReplaceAllString(value, `${1}***`)
+	}
+	if hasColon || hasEquals {
+		value = lineSecretPattern.ReplaceAllString(value, `${1}***`)
+	}
+	if hasScheme {
+		value = httpURLPattern.ReplaceAllString(value, "[订阅链接已隐藏]")
+		value = otherURLPattern.ReplaceAllString(value, "[节点链接已隐藏]")
+	}
 	return value
+}
+
+func isSingleLineCleanSpaces(value string) bool {
+	if value == "" {
+		return true
+	}
+	prevSpace := true
+	for index := 0; index < len(value); index++ {
+		ch := value[index]
+		if ch < 0x20 || ch == 0x7f {
+			return false
+		}
+		if ch == ' ' {
+			if prevSpace {
+				return false
+			}
+			prevSpace = true
+			continue
+		}
+		if ch >= 0x80 {
+			// 多字节字符可能包含 Unicode 空白（如 \u00a0、\u3000），检测到潜在空白首字节时回退标准路径。
+			if ch == 0xc2 || ch == 0xe1 || ch == 0xe2 || ch == 0xe3 || ch == 0xef {
+				return false
+			}
+		}
+		prevSpace = false
+	}
+	return !prevSpace
 }
 
 // RedactMessage 返回适合单行落盘的脱敏短消息。
 func RedactMessage(value string) string {
-	value = strings.Join(strings.Fields(RedactText(value)), " ")
+	value = RedactText(value)
+	if !isSingleLineCleanSpaces(value) {
+		value = strings.Join(strings.Fields(value), " ")
+	}
+	// UTF-8 字节数不超过字符上限时，rune 数量必定不超过上限，无需分配 []rune。
+	if len(value) <= maxMessageRunes {
+		return value
+	}
 	runes := []rune(value)
 	if len(runes) <= maxMessageRunes {
 		return value

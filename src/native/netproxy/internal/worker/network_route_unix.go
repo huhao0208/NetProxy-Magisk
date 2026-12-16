@@ -3,9 +3,10 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"net"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/sagernet/netlink"
@@ -35,7 +36,8 @@ func readActiveNetworkInterface(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", networkUnavailable("读取 Android 路由规则失败: %v", err)
 	}
-	sort.SliceStable(rules, func(i, j int) bool { return rules[i].Priority < rules[j].Priority })
+	slices.SortStableFunc(rules, func(a, b netlink.Rule) int { return cmp.Compare(a.Priority, b.Priority) })
+	checkedTables := make(map[int]struct{}, 8)
 	for _, rule := range rules {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -43,6 +45,10 @@ func readActiveNetworkInterface(ctx context.Context) (string, error) {
 		if rule.Mask != 0xFFFF || rule.Mark != 0 || rule.Table <= 0 {
 			continue
 		}
+		if _, visited := checkedTables[rule.Table]; visited {
+			continue
+		}
+		checkedTables[rule.Table] = struct{}{}
 		routes, err := handle.RouteListFiltered(
 			netlink.FAMILY_ALL,
 			&netlink.Route{Table: rule.Table},

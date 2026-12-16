@@ -55,7 +55,7 @@ func ApplyMode(ctx context.Context, options Options, mode string) (result servic
 		}
 	}
 	persisted = true
-	if !service.ProcessRunning(options.SingBoxPath) {
+	if !service.ProcessRunningWithState(options.SingBoxPath, options.StateFile) {
 		return result, nil
 	}
 	evaluation, err := applyConfiguredNetwork(ctx, options, reloadNetworkConfig)

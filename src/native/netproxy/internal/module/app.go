@@ -270,7 +270,7 @@ func SyncCatalog(ctx context.Context, options Options, groupID string, structure
 		return "", false, err
 	}
 	defer release()
-	if !service.ProcessRunning(options.SingBoxPath) {
+	if !service.ProcessRunningWithState(options.SingBoxPath, options.StateFile) {
 		return subscription.RuntimeSyncNotRunning, false, nil
 	}
 	if !structureChanged && runtimeHasProvider(local, options, groupID) {

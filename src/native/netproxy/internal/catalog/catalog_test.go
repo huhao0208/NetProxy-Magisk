@@ -401,3 +401,46 @@ func updateNodeCount(t *testing.T, path string, nodeCount int) {
 		t.Fatal(err)
 	}
 }
+
+func TestScanSingleGroupAndBatchProgressFiltering(t *testing.T) {
+	root := t.TempDir()
+	progressDir := filepath.Join(t.TempDir(), "progress")
+	if err := os.MkdirAll(progressDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeGroup(t, root, "default", "本地配置", "local", "LOCAL")
+	writeGroup(t, root, "active", "下载中订阅", "subscription", "SUB-A")
+	writeGroup(t, root, "done", "已完成订阅", "subscription", "SUB-B")
+
+	if err := os.WriteFile(filepath.Join(progressDir, "active.progress.json"), []byte(`{"stage":"download","bytes":1024}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(progressDir, "done.progress.json"), []byte(`{"stage":"finished"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := Scan(context.Background(), ScanOptions{Root: root, ProgressDir: progressDir})
+	if err != nil || len(all) != 3 {
+		t.Fatalf("批量进度预扫结果异常: len=%d err=%v", len(all), err)
+	}
+	byID := make(map[string]string, len(all))
+	for _, snapshot := range all {
+		byID[snapshot.Group.ID] = string(snapshot.Group.Progress)
+	}
+	if byID["active"] != `{"stage":"download","bytes":1024}` || byID["done"] != "null" || byID["default"] != "null" {
+		t.Fatalf("进度过滤语义不一致: %#v", byID)
+	}
+
+	// 单分组定向扫描不应受其他分组损坏的 meta.json 影响，也不应误匹配不存在的分组。
+	if err := os.WriteFile(filepath.Join(root, "done", "meta.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	single, err := Scan(context.Background(), ScanOptions{Root: root, GroupID: "active", ProgressDir: progressDir, WithNodes: true})
+	if err != nil || len(single) != 1 || single[0].Group.ID != "active" || string(single[0].Group.Progress) != `{"stage":"download","bytes":1024}` {
+		t.Fatalf("单组定向扫描异常: %#v, err=%v", single, err)
+	}
+	missing, err := Scan(context.Background(), ScanOptions{Root: root, GroupID: "nonexistent"})
+	if err != nil || len(missing) != 0 {
+		t.Fatalf("缺失分组应返回空结果: %#v, err=%v", missing, err)
+	}
+}

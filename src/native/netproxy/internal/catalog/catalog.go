@@ -92,7 +92,12 @@ func Scan(ctx context.Context, options ScanOptions) ([]GroupSnapshot, error) {
 		return nil, err
 	}
 	defer release()
-	groups, err := loadGroups(ctx, options.Root, true)
+	var groups []*loadedGroup
+	if options.GroupID != "" {
+		groups, err = loadSingleGroup(ctx, options.Root, options.GroupID)
+	} else {
+		groups, err = loadGroups(ctx, options.Root, true)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -114,9 +119,18 @@ func Scan(ctx context.Context, options ScanOptions) ([]GroupSnapshot, error) {
 			return nil, err
 		}
 	}
+	var activeProgress map[string]jsontext.Value
+	if len(selected) > 1 {
+		activeProgress = loadActiveProgress(options.ProgressDir)
+	}
 	result := make([]GroupSnapshot, 0, len(selected))
 	for _, group := range selected {
-		summary := summaryFor(group, options.ProgressDir)
+		var summary GroupSummary
+		if len(selected) == 1 {
+			summary = summaryFor(group, options.ProgressDir)
+		} else {
+			summary = summaryForWithMap(group, activeProgress)
+		}
 		nodes := []provider.NodeSummary{}
 		if options.WithNodes {
 			nodes = group.Nodes
@@ -368,11 +382,41 @@ type loadedGroup struct {
 	Nodes        []provider.NodeSummary
 }
 
+func loadSingleGroup(ctx context.Context, root, groupID string) ([]*loadedGroup, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return nil, err
+	}
+	if !rootInfo.IsDir() {
+		return nil, fmt.Errorf("Catalog 根目录无效: %s", root)
+	}
+	if !isValidGroupID(groupID) {
+		return nil, nil
+	}
+	groupDir := filepath.Join(root, groupID)
+	info, err := os.Stat(groupDir)
+	if os.IsNotExist(err) || (err == nil && !info.IsDir()) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	metadata, err := loadSummaryMetadataLocked(filepath.Join(groupDir, "meta.json"), groupID)
+	if err != nil {
+		return nil, fmt.Errorf("读取分组 %s 元数据: %w", groupID, err)
+	}
+	return []*loadedGroup{{ID: groupID, Metadata: metadata, ProviderPath: filepath.Join(groupDir, "provider.json")}}, nil
+}
+
 func loadGroups(ctx context.Context, root string, includeEmpty bool) ([]*loadedGroup, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
 	}
+	backing := make([]loadedGroup, 0, len(entries))
 	groups := make([]*loadedGroup, 0, len(entries))
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -382,17 +426,17 @@ func loadGroups(ctx context.Context, root string, includeEmpty bool) ([]*loadedG
 			continue
 		}
 		groupDir := filepath.Join(root, entry.Name())
-		metadata, err := LoadMetadataLocked(filepath.Join(groupDir, "meta.json"), entry.Name())
+		metadata, err := loadSummaryMetadataLocked(filepath.Join(groupDir, "meta.json"), entry.Name())
 		if err != nil {
 			return nil, fmt.Errorf("读取分组 %s 元数据: %w", entry.Name(), err)
 		}
-		providerPath := filepath.Join(groupDir, "provider.json")
 		if !includeEmpty && metadata.NodeCount <= 0 {
 			continue
 		}
-		groups = append(groups, &loadedGroup{
-			ID: entry.Name(), Metadata: metadata, ProviderPath: providerPath,
+		backing = append(backing, loadedGroup{
+			ID: entry.Name(), Metadata: metadata, ProviderPath: filepath.Join(groupDir, "provider.json"),
 		})
+		groups = append(groups, &backing[len(backing)-1])
 	}
 	return groups, nil
 }
@@ -403,6 +447,14 @@ func summaryFor(group *loadedGroup, progressDir string) GroupSummary {
 		nodeCount = len(group.Nodes)
 	}
 	return summaryForMetadata(group.Metadata, progressDir, nodeCount)
+}
+
+func summaryForWithMap(group *loadedGroup, activeProgress map[string]jsontext.Value) GroupSummary {
+	nodeCount := group.Metadata.NodeCount
+	if group.Nodes != nil {
+		nodeCount = len(group.Nodes)
+	}
+	return summaryForMetadataWithMap(group.Metadata, activeProgress, nodeCount)
 }
 
 func runtimeProviders(groups []*loadedGroup) []option.Provider {

@@ -826,3 +826,40 @@ func TestFileEventBatchHasFixedRefreshDeadline(t *testing.T) {
 		t.Fatal("持续事件无限推迟了刷新")
 	}
 }
+
+func TestEventHubReleasesRetainedSnapshotsOnExit(t *testing.T) {
+	server := resourceFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	h := &eventHub{
+		server:  server,
+		ctx:     ctx,
+		cancel:  cancel,
+		clients: make(map[*eventSubscriber]struct{}),
+		latest: map[string]eventMessage{
+			"groups":        {topic: topicGroups, name: "groups", content: make([]byte, 256<<10)},
+			"subscriptions": {topic: topicSubscriptions, name: "subscriptions", content: make([]byte, 64<<10)},
+		},
+		wake: make(chan struct{}, 1),
+		done: make(chan struct{}),
+	}
+	server.events = h
+	go h.run()
+	cancel()
+	select {
+	case <-h.done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("eventHub 未按时退出")
+	}
+	server.eventMu.Lock()
+	retainedHub := server.events
+	server.eventMu.Unlock()
+	if retainedHub != nil {
+		t.Fatal("无客户端后 Server.events 仍驻留已退出的 eventHub")
+	}
+	h.mu.Lock()
+	retainedSnapshots := len(h.latest)
+	h.mu.Unlock()
+	if retainedSnapshots != 0 {
+		t.Fatalf("eventHub 退出后仍保留 %d 个快照缓存", retainedSnapshots)
+	}
+}

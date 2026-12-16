@@ -388,6 +388,8 @@ func Update(ctx context.Context, options UpdateOptions) (Result, error) {
 		return updateFailure(ctx, options, metadata, groupDir, started, response, "subscription.progress_write_failed", "订阅状态写入失败", err)
 	}
 	parsed, parseErr := convert.Content(ctx, string(response.Body), metadata.AllowInsecure)
+	// 节点解析完成后立即释放原始下载缓冲（最大 20 MiB），降低后续序列化与落盘峰值内存。
+	response.Body = nil
 	metadata.LastDiagnostics = append(response.Metadata.Diagnostics, parsed.Diagnostics...)
 	if parseErr != nil {
 		if cancelled(ctx, options.ProgressDir, options.GroupID) {

@@ -41,7 +41,7 @@ func ReadPolicyGroups(ctx context.Context, options Options) (PolicySnapshot, err
 }
 
 func (state RecordedState) CanSelectOffline(executable string) bool {
-	return (state.State == "stopped" || state.State == "failed") && !ProcessRunning(executable)
+	return (state.State == "stopped" || state.State == "failed") && serviceFindProcess(executable, int(state.PID)) == 0
 }
 
 // IsPolicyGroupType 识别原生出站中可聚合成员的策略组。

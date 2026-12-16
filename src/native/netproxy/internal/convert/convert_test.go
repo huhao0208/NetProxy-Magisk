@@ -2,6 +2,8 @@ package convert_test
 
 import (
 	"context"
+	"encoding/base64"
+	"strings"
 	"testing"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -83,4 +85,51 @@ func TestAllowInsecureIsExplicit(t *testing.T) {
 	if !insecureOptions.TLS.Insecure {
 		t.Fatal("allow-insecure did not update TLS options")
 	}
+}
+
+func TestBase64PaddedAndURLSafeSubscriptions(t *testing.T) {
+	raw := "socks5://dXNlcjpwYXNz@example.com:1080#n1\r\nsocks://example.net:1081#n2\n"
+	for name, encoded := range map[string]string{
+		"std-padded":   base64.StdEncoding.EncodeToString([]byte(raw)),
+		"std-wrapped":  base64.StdEncoding.EncodeToString([]byte(raw))[:24] + "\r\n  " + base64.StdEncoding.EncodeToString([]byte(raw))[24:],
+		"url-unpadded": base64.RawURLEncoding.EncodeToString([]byte(raw)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := convert.Content(context.Background(), encoded, false)
+			if err != nil || len(result.Document.Outbounds) != 2 {
+				t.Fatalf("failed to decode %s: err=%v count=%d", name, err, len(result.Document.Outbounds))
+			}
+		})
+	}
+}
+
+func BenchmarkSubscriptionConvert(b *testing.B) {
+	var builder strings.Builder
+	for range 250 {
+		builder.WriteString("socks5://dXNlcjpwYXNz@example.com:1080#node\r\n")
+	}
+	plain := builder.String()
+	b64 := base64.StdEncoding.EncodeToString([]byte(plain))
+	b.Run("plain-uri-250", func(b *testing.B) {
+		ctx := context.Background()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			result, err := convert.Content(ctx, plain, false)
+			if err != nil || len(result.Document.Outbounds) != 250 {
+				b.Fatalf("unexpected parse result: err=%v count=%d", err, len(result.Document.Outbounds))
+			}
+		}
+	})
+	b.Run("base64-std-250", func(b *testing.B) {
+		ctx := context.Background()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			result, err := convert.Content(ctx, b64, false)
+			if err != nil || len(result.Document.Outbounds) != 250 {
+				b.Fatalf("unexpected parse result: err=%v count=%d", err, len(result.Document.Outbounds))
+			}
+		}
+	})
 }

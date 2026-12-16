@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -280,8 +281,37 @@ func (h *eventHub) replay() {
 	}
 }
 
+var lastSSEMemoryReclaimUnix atomic.Int64
+
+func reclaimIdleSSEMemory() {
+	now := time.Now().Unix()
+	previous := lastSSEMemoryReclaimUnix.Load()
+	if now-previous < 15 || !lastSSEMemoryReclaimUnix.CompareAndSwap(previous, now) {
+		return
+	}
+	go debug.FreeOSMemory()
+}
+
+func (h *eventHub) releaseRetainedSnapshots() {
+	h.mu.Lock()
+	clear(h.latest)
+	h.latest = nil
+	h.mu.Unlock()
+	if h.server != nil {
+		h.server.eventMu.Lock()
+		if h.server.events == h {
+			h.server.events = nil
+		}
+		h.server.eventMu.Unlock()
+	}
+}
+
 func (h *eventHub) run() {
-	defer close(h.done)
+	defer func() {
+		h.releaseRetainedSnapshots()
+		close(h.done)
+		reclaimIdleSSEMemory()
+	}()
 	defer h.cancel()
 	watcher, err := fsnotify.NewWatcher()
 	if err == nil {
@@ -363,8 +393,8 @@ func (h *eventHub) runEvents(watcher *fsnotify.Watcher) error {
 			}
 			feed.refresh(topics & h.interests())
 		case <-tick.C:
-			if feed.sync() {
-				feed.refresh(h.interests() & (topicStatus | topicGroups))
+			if active := h.interests() & (topicStatus | topicGroups); active != 0 && feed.sync() {
+				feed.refresh(active)
 			}
 		case <-feed.groupFlush:
 			feed.flushGroups()

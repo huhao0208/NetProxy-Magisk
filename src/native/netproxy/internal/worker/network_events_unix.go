@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	"github.com/mdlayher/genetlink"
@@ -105,21 +106,56 @@ func defaultNetworkEventSource(ctx context.Context, notify func()) error {
 			return nil
 		case err := <-wifiEvents:
 			return fmt.Errorf("网络事件监听失败: %w", err)
-		case _, open := <-routeUpdates:
+		case update, open := <-routeUpdates:
 			if !open {
 				return errors.New("路由事件监听已关闭")
 			}
-			notify()
-		case _, open := <-linkUpdates:
+			if shouldNotifyRouteUpdate(update) {
+				notify()
+			}
+		case update, open := <-linkUpdates:
 			if !open {
 				return errors.New("链路事件监听已关闭")
 			}
-			notify()
-		case _, open := <-addressUpdates:
+			if shouldNotifyLinkUpdate(update) {
+				notify()
+			}
+		case update, open := <-addressUpdates:
 			if !open {
 				return errors.New("地址事件监听已关闭")
 			}
-			notify()
+			if shouldNotifyAddrUpdate(update) {
+				notify()
+			}
 		}
 	}
+}
+
+// shouldNotifyRouteUpdate 忽略非默认路由（如 TUN 分流子网或 IPv6 RA 前缀刷新）引起的后台空转唤醒。
+func shouldNotifyRouteUpdate(update netlink.RouteUpdate) bool {
+	return update.Dst == nil || isDefaultRoute(update.Dst)
+}
+
+// shouldNotifyLinkUpdate 忽略环回与 TUN 虚拟网卡自身的链路事件，避免核心重载形成自激唤醒。
+func shouldNotifyLinkUpdate(update netlink.LinkUpdate) bool {
+	if update.Link == nil {
+		return true
+	}
+	if update.Link.Type() == "tun" {
+		return false
+	}
+	attributes := update.Link.Attrs()
+	if attributes != nil && (attributes.Name == "lo" || attributes.Flags&net.FlagLoopback != 0) {
+		return false
+	}
+	return true
+}
+
+// shouldNotifyAddrUpdate 忽略环回与链路本地地址的周期性刷新，减少待机耗电。
+func shouldNotifyAddrUpdate(update netlink.AddrUpdate) bool {
+	ip := update.LinkAddress.IP
+	if ip != nil && (ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {
+		return false
+	}
+	return true
 }

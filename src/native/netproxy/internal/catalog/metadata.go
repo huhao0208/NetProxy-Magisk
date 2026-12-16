@@ -21,6 +21,8 @@ const (
 	minimumInterval = 15 * time.Minute
 )
 
+var nullJSONValue = jsontext.Value("null")
+
 // Metadata 是 Catalog 分组的持久元数据。
 // 订阅更新必须由 Go 统一读写，避免 Shell 通过 awk/sed 解析 JSON。
 type Metadata struct {
@@ -78,6 +80,23 @@ func LoadMetadata(ctx context.Context, path, fallbackID string) (Metadata, error
 
 // LoadMetadataLocked 在调用方已持有 Catalog 根锁时读取元数据。
 func LoadMetadataLocked(path, fallbackID string) (Metadata, error) {
+	metadata, err := loadRawMetadataLocked(path, fallbackID)
+	if err != nil {
+		return Metadata{}, err
+	}
+	return NormalizeMetadata(metadata), nil
+}
+
+// loadSummaryMetadataLocked 读取只读扫描所需的元数据字段，避免为每个分组分配未使用的 map/slice。
+func loadSummaryMetadataLocked(path, fallbackID string) (Metadata, error) {
+	metadata, err := loadRawMetadataLocked(path, fallbackID)
+	if err != nil {
+		return Metadata{}, err
+	}
+	return normalizeMetadataCore(metadata), nil
+}
+
+func loadRawMetadataLocked(path, fallbackID string) (Metadata, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return Metadata{}, err
@@ -89,7 +108,7 @@ func LoadMetadataLocked(path, fallbackID string) (Metadata, error) {
 	if metadata.ID == "" {
 		metadata.ID = fallbackID
 	}
-	return NormalizeMetadata(metadata), nil
+	return metadata, nil
 }
 
 // SaveMetadataAtomic 以 0600 权限原子保存 Catalog 元数据。
@@ -207,7 +226,7 @@ func ScheduleAt(metadata *Metadata, now time.Time) {
 	metadata.NextUpdateAt = FormatEpochUTC(metadata.NextUpdateEpoch)
 }
 
-func NormalizeMetadata(metadata Metadata) Metadata {
+func normalizeMetadataCore(metadata Metadata) Metadata {
 	if metadata.Schema == 0 {
 		metadata.Schema = 1
 	}
@@ -226,17 +245,22 @@ func NormalizeMetadata(metadata Metadata) Metadata {
 	if metadata.Timeout <= 0 {
 		metadata.Timeout = 60
 	}
-	if metadata.CustomHeaders == nil {
-		metadata.CustomHeaders = map[string]string{}
-	}
 	if len(metadata.Usage) == 0 {
-		metadata.Usage = jsontext.Value("null")
-	}
-	if metadata.LastDiagnostics == nil {
-		metadata.LastDiagnostics = []provider.Diagnostic{}
+		metadata.Usage = nullJSONValue
 	}
 	if metadata.RuntimeSyncState != "applied" && metadata.RuntimeSyncState != "failed" && metadata.RuntimeSyncState != "not_running" {
 		metadata.RuntimeSyncState = "not_running"
+	}
+	return metadata
+}
+
+func NormalizeMetadata(metadata Metadata) Metadata {
+	metadata = normalizeMetadataCore(metadata)
+	if metadata.CustomHeaders == nil {
+		metadata.CustomHeaders = map[string]string{}
+	}
+	if metadata.LastDiagnostics == nil {
+		metadata.LastDiagnostics = []provider.Diagnostic{}
 	}
 	return metadata
 }

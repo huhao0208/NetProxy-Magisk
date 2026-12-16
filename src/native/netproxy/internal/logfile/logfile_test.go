@@ -248,3 +248,44 @@ func TestFormatEntryRedactsAndBoundsMessageBeforeWrite(t *testing.T) {
 		t.Fatalf("错误码或消息限长异常: %s", line)
 	}
 }
+
+func TestRedactMessageFastPathPreservesUnicodeSpaceCollapse(t *testing.T) {
+	if got := RedactMessage("普通状态消息\u3000包含全角空格   与多空格"); got != "普通状态消息 包含全角空格 与多空格" {
+		t.Fatalf("全角或多空白折叠异常: %q", got)
+	}
+	if got := RedactMessage("  首尾空白  "); got != "首尾空白" {
+		t.Fatalf("首尾空白裁剪异常: %q", got)
+	}
+}
+
+func BenchmarkFormatEntry(b *testing.B) {
+	plain := Entry{
+		Timestamp: "2026-12-15 18:00:00",
+		Level:     "INFO",
+		Component: "worker",
+		Event:     "worker.run",
+		Result:    "started",
+		Message:   "后台 Worker 已启动，监听网络变化与订阅调度",
+	}
+	secret := Entry{
+		Timestamp: "2026-12-15 18:00:00",
+		Level:     "ERROR",
+		Component: "subscription",
+		Event:     "subscription.update",
+		Result:    "failed",
+		ErrorCode: "subscription.convert_failed",
+		Message:   "请求 https://user:password@example.test/sub?token=secret 失败，Authorization: Bearer secret-token",
+	}
+	b.Run("plain", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = FormatEntry(plain)
+		}
+	})
+	b.Run("with-secrets", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = FormatEntry(secret)
+		}
+	})
+}

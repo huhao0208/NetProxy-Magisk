@@ -9,11 +9,13 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	moduleconfig "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/config"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/inbound"
@@ -94,6 +96,12 @@ func ListConfigs(options Options) ([]ConfigDocument, error) {
 	return result, nil
 }
 
+var configDecoderPool = sync.Pool{
+	New: func() any {
+		return jsontext.NewDecoder(bytes.NewReader(nil))
+	},
+}
+
 // ReadConfig 读取一个配置文件并保留原始文本。
 func ReadConfig(options Options, target string) (map[string]string, error) {
 	path, err := ResolveConfig(options, target)
@@ -105,16 +113,69 @@ func ReadConfig(options Options, target string) (map[string]string, error) {
 		return nil, err
 	}
 	if section := configSection(target); section != "" {
-		object, err := configObject(content)
-		if err != nil {
-			return nil, err
-		}
-		content, err = sectionContent(object, section)
+		content, err = readSectionOnly(content, section)
 		if err != nil {
 			return nil, err
 		}
 	}
 	return map[string]string{"target": target, "content": string(content), "revision": configRevision(content)}, nil
+}
+
+// readSectionOnly 流式校验整个顶层 JSON 对象并仅提取目标分区，跳过其余大字段的值拷贝。
+func readSectionOnly(content []byte, section string) ([]byte, error) {
+	decoder := configDecoderPool.Get().(*jsontext.Decoder)
+	decoder.Reset(bytes.NewReader(content))
+	defer func() {
+		decoder.Reset(bytes.NewReader(nil))
+		configDecoderPool.Put(decoder)
+	}()
+	token, err := decoder.ReadToken()
+	if err != nil {
+		return nil, fmt.Errorf("配置必须是有效 JSON 对象: %w", err)
+	}
+	if token.Kind() == 'n' {
+		return nil, errors.New("配置必须是 JSON 对象，不能为 null")
+	}
+	if token.Kind() != jsontext.KindBeginObject {
+		return nil, errors.New("配置必须是有效 JSON 对象")
+	}
+	var found bool
+	var rawValue jsontext.Value
+	for decoder.PeekKind() != jsontext.KindEndObject {
+		keyRaw, err := decoder.ReadValue()
+		if err != nil {
+			return nil, fmt.Errorf("配置必须是有效 JSON 对象: %w", err)
+		}
+		matched := len(keyRaw) == len(section)+2 && keyRaw[0] == '"' && keyRaw[len(keyRaw)-1] == '"' && string(keyRaw[1:len(keyRaw)-1]) == section
+		if !matched && bytes.IndexByte(keyRaw, '\\') >= 0 {
+			var unescaped string
+			if err := json.Unmarshal(keyRaw, &unescaped); err != nil {
+				return nil, fmt.Errorf("配置必须是有效 JSON 对象: %w", err)
+			}
+			matched = unescaped == section
+		}
+		if matched {
+			value, err := decoder.ReadValue()
+			if err != nil {
+				return nil, fmt.Errorf("配置必须是有效 JSON 对象: %w", err)
+			}
+			rawValue = value.Clone()
+			found = true
+		} else if err := decoder.SkipValue(); err != nil {
+			return nil, fmt.Errorf("配置必须是有效 JSON 对象: %w", err)
+		}
+	}
+	if _, err := decoder.ReadToken(); err != nil {
+		return nil, fmt.Errorf("配置必须是有效 JSON 对象: %w", err)
+	}
+	if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("配置必须是单一 JSON 对象")
+	}
+	if !found {
+		return []byte("{}"), nil
+	}
+	fragment := map[string]jsontext.Value{section: rawValue}
+	return json.Marshal(fragment, json.Deterministic(true), jsontext.WithIndent("  "))
 }
 
 func configRevision(content []byte) string {

@@ -345,3 +345,71 @@ func TestCloseAllConnectionsUnavailable(t *testing.T) {
 		t.Fatal("expected close-all to fail when Service API is unavailable")
 	}
 }
+
+func TestProcessRunningWithStatePassesRecordedPIDHint(t *testing.T) {
+	temp := t.TempDir()
+	stateFile := filepath.Join(temp, "service.json")
+	writeReadyServiceState(t, stateFile, 4321)
+
+	var observedHint int
+	original := serviceFindProcess
+	serviceFindProcess = func(executable string, statePID int) int {
+		observedHint = statePID
+		if executable == "/data/adb/modules/netproxy/bin/sing-box" && statePID == 4321 {
+			return 4321
+		}
+		return 0
+	}
+	t.Cleanup(func() { serviceFindProcess = original })
+
+	if !ProcessRunningWithState("/data/adb/modules/netproxy/bin/sing-box", stateFile) {
+		t.Fatal("记录了活跃 PID 的状态文件应命中快路径")
+	}
+	if observedHint != 4321 {
+		t.Fatalf("未向 FindProcess 传入状态文件中的 PID hint: got %d, want 4321", observedHint)
+	}
+}
+
+func realisticAndroidProcStatFixture() ([]byte, []byte) {
+	var stat bytes.Buffer
+	stat.WriteString("cpu  123456 7890 54321 9876543 1234 5678 4321 0 0 0\n")
+	for core := range 8 {
+		fmt.Fprintf(&stat, "cpu%d 15432 986 6790 1234567 154 709 540 0 0 0\n", core)
+	}
+	stat.WriteString("intr 98765432")
+	for irq := range 800 {
+		fmt.Fprintf(&stat, " %d", irq*13)
+	}
+	stat.WriteString("\nctxt 123456789\nbtime 1700000000\nprocesses 98765\nprocs_running 2\nprocs_blocked 0\n")
+	procStat := []byte("4321 (sing-box (worker)) S 1 4321 4321 0 -1 4194560 1024 0 8 0 4200 1800 0 0 20 0 12 0 12345 123456789 8192 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 3 0 0 0 0 0\n")
+	return stat.Bytes(), procStat
+}
+
+func TestParseCPUTicksMatchesKernelFormats(t *testing.T) {
+	systemRaw, processRaw := realisticAndroidProcStatFixture()
+	total, cores := parseSystemCPUTicks(systemRaw)
+	wantTotal := uint64(123456 + 7890 + 54321 + 9876543 + 1234 + 5678 + 4321)
+	if total != wantTotal || cores != 8 {
+		t.Fatalf("系统 CPU 解析错误: total=%d (want %d), cores=%d (want 8)", total, wantTotal, cores)
+	}
+	processTotal := parseProcessCPUTicks(processRaw)
+	if processTotal != 6000 {
+		t.Fatalf("进程 CPU 解析错误: got %d, want 6000", processTotal)
+	}
+	if fallbackTotal, fallbackCores := parseSystemCPUTicks(nil); fallbackTotal != 0 || fallbackCores != 1 {
+		t.Fatalf("空内容回退错误: total=%d, cores=%d", fallbackTotal, fallbackCores)
+	}
+}
+
+func BenchmarkParseCPUTicks(b *testing.B) {
+	systemRaw, processRaw := realisticAndroidProcStatFixture()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		total, cores := parseSystemCPUTicks(systemRaw)
+		proc := parseProcessCPUTicks(processRaw)
+		if total == 0 || cores != 8 || proc != 6000 {
+			b.Fatal("unexpected parse result")
+		}
+	}
+}

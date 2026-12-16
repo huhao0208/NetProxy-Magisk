@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -189,7 +190,7 @@ func ReadMode(ctx context.Context, options Options) (ModeState, error) {
 		return ModeState{}, err
 	}
 	state := ModeState{Mode: modes.Mode, Available: modes.Available}
-	if ProcessRunning(options.SingBoxPath) {
+	if ProcessRunningWithState(options.SingBoxPath, options.StateFile) {
 		state.RuntimeMode, _ = readRuntimeMode(ctx, options)
 	}
 	return state, ctx.Err()
@@ -351,12 +352,20 @@ func FindProcess(executable string, statePID int) int {
 	if executable == "" {
 		return 0
 	}
-	entries, err := os.ReadDir("/proc")
+	procDir, err := os.Open("/proc")
 	if err != nil {
 		return 0
 	}
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
+	names, err := procDir.Readdirnames(-1)
+	_ = procDir.Close()
+	if err != nil {
+		return 0
+	}
+	for _, name := range names {
+		if name == "" || name[0] < '1' || name[0] > '9' {
+			continue
+		}
+		pid, err := strconv.Atoi(name)
 		if err != nil || pid <= 0 || pid == selfPID {
 			continue
 		}
@@ -369,7 +378,18 @@ func FindProcess(executable string, statePID int) int {
 
 // ProcessRunning 判断指定可执行文件是否正在运行。
 func ProcessRunning(executable string) bool {
-	return FindProcess(executable, 0) > 0
+	return serviceFindProcess(executable, 0) > 0
+}
+
+// ProcessRunningWithState 优先按服务状态文件中的记录 PID 校验，减少 Android /proc 全量遍历。
+func ProcessRunningWithState(executable, stateFile string) bool {
+	hintPID := 0
+	if stateFile != "" {
+		if recorded, err := ReadRecordedState(stateFile); err == nil && recorded.PID > 0 {
+			hintPID = int(recorded.PID)
+		}
+	}
+	return serviceFindProcess(executable, hintPID) > 0
 }
 
 func processExists(pid int) bool {
@@ -407,51 +427,135 @@ func executableMatches(candidate, target string) bool {
 }
 
 func processCPUTicks(pid int) uint64 {
-	content, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	file, err := os.Open("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
 		return 0
 	}
-	_, processFields, found := strings.CutLast(string(content), ")")
-	if !found {
+	var buf [1024]byte
+	n, readErr := file.Read(buf[:])
+	_ = file.Close()
+	if n <= 0 && readErr != nil {
 		return 0
 	}
-	fields := strings.Fields(processFields)
-	if len(fields) <= 12 {
+	return parseProcessCPUTicks(buf[:n])
+}
+
+// parseProcessCPUTicks 直接在字节切片上零分配提取 utime 与 stime（括号后第 12、13 个字段）。
+func parseProcessCPUTicks(content []byte) uint64 {
+	closeParen := bytes.LastIndexByte(content, ')')
+	if closeParen < 0 || closeParen+1 >= len(content) {
 		return 0
 	}
-	user, _ := strconv.ParseUint(fields[11], 10, 64)
-	system, _ := strconv.ParseUint(fields[12], 10, 64)
-	return user + system
+	rest := content[closeParen+1:]
+	var user, system uint64
+	fieldIndex := 0
+	for index := 0; index < len(rest); {
+		for index < len(rest) && (rest[index] == ' ' || rest[index] == '\t' || rest[index] == '\n' || rest[index] == '\r') {
+			index++
+		}
+		if index >= len(rest) {
+			break
+		}
+		start := index
+		for index < len(rest) && rest[index] != ' ' && rest[index] != '\t' && rest[index] != '\n' && rest[index] != '\r' {
+			index++
+		}
+		if fieldIndex == 11 {
+			user, _ = parseASCIIUint64(rest[start:index])
+		} else if fieldIndex == 12 {
+			system, _ = parseASCIIUint64(rest[start:index])
+			return user + system
+		}
+		fieldIndex++
+	}
+	return 0
 }
 
 func systemCPUTicks() (uint64, int) {
-	content, err := os.ReadFile("/proc/stat")
+	file, err := os.Open("/proc/stat")
 	if err != nil {
 		return 0, 1
 	}
+	// /proc/stat 顶部的 cpu 与 cpu0..cpuN 行总长远小于 4 KiB，无需读取后续数千字节的 intr 中断矩阵。
+	var buf [4096]byte
+	n, readErr := file.Read(buf[:])
+	_ = file.Close()
+	if n <= 0 && readErr != nil {
+		return 0, 1
+	}
+	return parseSystemCPUTicks(buf[:n])
+}
+
+// parseSystemCPUTicks 仅扫描 /proc/stat 头部连续的 cpu* 行并零分配累加，遇到 intr 等非 cpu 行立即提前终止。
+func parseSystemCPUTicks(content []byte) (uint64, int) {
 	var total uint64
 	cpuCount := 0
-	for line := range strings.SplitSeq(string(content), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || fields[0] == "cpu" {
-			if len(fields) > 1 {
-				for _, value := range fields[1:] {
-					part, parseErr := strconv.ParseUint(value, 10, 64)
-					if parseErr == nil {
-						total += part
-					}
+	seenCPU := false
+	for len(content) > 0 {
+		var line []byte
+		if newline := bytes.IndexByte(content, '\n'); newline >= 0 {
+			line = content[:newline]
+			content = content[newline+1:]
+		} else {
+			line = content
+			content = nil
+		}
+		for len(line) > 0 && (line[0] == ' ' || line[0] == '\t' || line[0] == '\r') {
+			line = line[1:]
+		}
+		if len(line) == 0 {
+			continue
+		}
+		if len(line) < 3 || line[0] != 'c' || line[1] != 'p' || line[2] != 'u' {
+			if seenCPU {
+				break
+			}
+			continue
+		}
+		seenCPU = true
+		rest := line[3:]
+		if len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
+			for index := 0; index < len(rest); {
+				for index < len(rest) && (rest[index] == ' ' || rest[index] == '\t' || rest[index] == '\r') {
+					index++
+				}
+				if index >= len(rest) {
+					break
+				}
+				start := index
+				for index < len(rest) && rest[index] != ' ' && rest[index] != '\t' && rest[index] != '\r' {
+					index++
+				}
+				if part, ok := parseASCIIUint64(rest[start:index]); ok {
+					total += part
 				}
 			}
 			continue
 		}
-		if after, ok := strings.CutPrefix(fields[0], "cpu"); ok {
-			if _, err := strconv.Atoi(after); err == nil {
-				cpuCount++
-			}
+		digits := 0
+		for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
+			digits++
+		}
+		if digits > 0 && (digits == len(rest) || rest[digits] == ' ' || rest[digits] == '\t') {
+			cpuCount++
 		}
 	}
 	if cpuCount == 0 {
 		cpuCount = 1
 	}
 	return total, cpuCount
+}
+
+func parseASCIIUint64(raw []byte) (uint64, bool) {
+	if len(raw) == 0 {
+		return 0, false
+	}
+	var value uint64
+	for _, ch := range raw {
+		if ch < '0' || ch > '9' {
+			return 0, false
+		}
+		value = value*10 + uint64(ch-'0')
+	}
+	return value, true
 }

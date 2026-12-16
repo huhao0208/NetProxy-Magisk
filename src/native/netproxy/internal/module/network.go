@@ -38,7 +38,7 @@ func EvaluateNetwork(ctx context.Context, options Options, networkType, ssid str
 		return result, err
 	}
 	defer release()
-	return evaluateNetwork(ctx, options, networkType, ssid, service.ProcessRunning(options.SingBoxPath))
+	return evaluateNetwork(ctx, options, networkType, ssid, service.ProcessRunningWithState(options.SingBoxPath, options.StateFile))
 }
 
 // 调用方已持有生命周期与配置锁，启动、重载和手动模式保存显式复用该路径。
@@ -145,7 +145,7 @@ func applyConfiguredNetwork(ctx context.Context, options Options, reload func(co
 		return result, err
 	}
 	if result.Enabled && result.Target == "" {
-		if service.ProcessRunning(options.SingBoxPath) {
+		if service.ProcessRunningWithState(options.SingBoxPath, options.StateFile) {
 			result.RuntimeMode, err = service.ReadRuntimeMode(ctx, networkControlOptions(options))
 		}
 		return result, err
@@ -154,7 +154,7 @@ func applyConfiguredNetwork(ctx context.Context, options Options, reload func(co
 	if err != nil {
 		return result, err
 	}
-	return applyNetworkPolicy(ctx, options, modes, result, service.ProcessRunning(options.SingBoxPath), reload)
+	return applyNetworkPolicy(ctx, options, modes, result, service.ProcessRunningWithState(options.SingBoxPath, options.StateFile), reload)
 }
 
 func applyNetworkPolicy(ctx context.Context, options Options, modes moduleconfig.Modes, result NetworkEvaluation, running bool, reload func(context.Context, Options) error) (NetworkEvaluation, error) {

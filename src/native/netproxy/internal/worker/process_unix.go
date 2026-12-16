@@ -3,8 +3,10 @@
 package worker
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -43,26 +45,40 @@ func isWorkerProcessPID(pid int) bool {
 }
 
 func isProcessRunning(binary string) bool {
-	if binary == "" {
+	cleanTarget := filepath.Clean(binary)
+	if binary == "" || cleanTarget == "." {
 		return false
 	}
-	entries, err := os.ReadDir("/proc")
+	procDir, err := os.Open("/proc")
 	if err != nil {
 		return false
 	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
+	names, err := procDir.Readdirnames(-1)
+	_ = procDir.Close()
+	if err != nil {
+		return false
+	}
+	selfPID := itoa(os.Getpid())
+	for _, pid := range names {
+		if pid == "" || pid[0] < '1' || pid[0] > '9' || pid == selfPID || !allDigits(pid) {
 			continue
 		}
-		pid := entry.Name()
-		if !allDigits(pid) {
+		// 优先读取内核 exe 符号链接，避免遍历全机进程读取 cmdline 内存页。
+		if target, err := os.Readlink("/proc/" + pid + "/exe"); err == nil {
+			if filepath.Clean(strings.TrimSuffix(target, " (deleted)")) == cleanTarget {
+				return true
+			}
 			continue
 		}
 		content, err := os.ReadFile("/proc/" + pid + "/cmdline")
-		if err != nil {
+		if err != nil || len(content) == 0 {
 			continue
 		}
-		if len(content) > 0 && string(strings.Split(string(content), "\x00")[0]) == binary {
+		arg0 := content
+		if nul := bytes.IndexByte(content, 0); nul >= 0 {
+			arg0 = content[:nul]
+		}
+		if len(arg0) > 0 && filepath.Clean(string(arg0)) == cleanTarget {
 			return true
 		}
 	}

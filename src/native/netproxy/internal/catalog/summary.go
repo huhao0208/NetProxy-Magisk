@@ -46,21 +46,75 @@ func ReadGroupSummary(ctx context.Context, root, groupID, progressDir string) (G
 	return summary, nil
 }
 
+func parseActiveProgress(content []byte) (jsontext.Value, bool) {
+	var state struct {
+		Stage string `json:"stage"`
+	}
+	if json.Unmarshal(content, &state) == nil {
+		switch state.Stage {
+		case "download", "convert", "validate", "apply":
+			return content, true
+		}
+	}
+	return nil, false
+}
+
+// loadActiveProgress 预先扫描一次进度目录，避免多分组扫描时对不存在的进度文件逐个发起系统调用。
+func loadActiveProgress(progressDir string) map[string]jsontext.Value {
+	if progressDir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(progressDir)
+	if err != nil || len(entries) == 0 {
+		return nil
+	}
+	const suffix = ".progress.json"
+	var active map[string]jsontext.Value
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		id, ok := strings.CutSuffix(entry.Name(), suffix)
+		if !ok || id == "" {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(progressDir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		if progress, valid := parseActiveProgress(content); valid {
+			if active == nil {
+				active = make(map[string]jsontext.Value, len(entries))
+			}
+			active[id] = progress
+		}
+	}
+	return active
+}
+
 func summaryForMetadata(metadata Metadata, progressDir string, nodeCount int) GroupSummary {
-	progress := jsontext.Value("null")
+	progress := nullJSONValue
 	if progressDir != "" {
 		if content, err := os.ReadFile(filepath.Join(progressDir, metadata.ID+".progress.json")); err == nil {
-			var state struct {
-				Stage string `json:"stage"`
-			}
-			if json.Unmarshal(content, &state) == nil {
-				switch state.Stage {
-				case "download", "convert", "validate", "apply":
-					progress = content
-				}
+			if parsed, valid := parseActiveProgress(content); valid {
+				progress = parsed
 			}
 		}
 	}
+	return buildGroupSummary(metadata, progress, nodeCount)
+}
+
+func summaryForMetadataWithMap(metadata Metadata, activeProgress map[string]jsontext.Value, nodeCount int) GroupSummary {
+	progress := nullJSONValue
+	if activeProgress != nil {
+		if value, ok := activeProgress[metadata.ID]; ok {
+			progress = value
+		}
+	}
+	return buildGroupSummary(metadata, progress, nodeCount)
+}
+
+func buildGroupSummary(metadata Metadata, progress jsontext.Value, nodeCount int) GroupSummary {
 	return GroupSummary{
 		ID: metadata.ID, Name: metadata.Name, RuntimeTag: metadata.Name, Type: metadata.Type,
 		NodeCount: nodeCount, Revision: metadata.Revision,

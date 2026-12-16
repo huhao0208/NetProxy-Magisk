@@ -24,8 +24,15 @@ func RunProcess(ctx context.Context, options Options, logger *log.Logger) error 
 		if err := prepareProcessEnvironment(); err != nil {
 			return err
 		}
+		// 控制面守护进程非数据转发面，限制默认 P 数量可显著降低多核手机上的每 P mcache 与线程栈开销。
+		if os.Getenv("GOMAXPROCS") == "" && runtime.GOMAXPROCS(0) > 2 {
+			runtime.GOMAXPROCS(2)
+		}
+		if os.Getenv("GOGC") == "" {
+			debug.SetGCPercent(50)
+		}
 		if os.Getenv("GOMEMLIMIT") == "" {
-			debug.SetMemoryLimit(64 << 20)
+			debug.SetMemoryLimit(20 << 20)
 		}
 	}
 	if err := validateOptions(options); err != nil {
@@ -70,9 +77,26 @@ func RunProcess(ctx context.Context, options Options, logger *log.Logger) error 
 	return errors.Join(err, serverErr)
 }
 
+const workerRootCgroupProcs = "/sys/fs/cgroup/cgroup.procs"
+
 func prepareProcessEnvironment() error {
+	// 将常驻 Worker 迁入 cgroup v2 根组，避免从管理器或 WebUI 拉起后随应用切后台被 Freezer 冻结；不支持的环境静默忽略。
+	_ = moveWorkerToRootCgroup(os.Getpid(), workerRootCgroupProcs)
 	// 安装目录和 TMPDIR 会被删除，不能让长期宿主与子进程继承它们。
 	return errors.Join(os.Chdir("/"), os.Unsetenv("TMPDIR"))
+}
+
+func moveWorkerToRootCgroup(pid int, procsPath string) error {
+	if pid <= 0 || procsPath == "" {
+		return nil
+	}
+	file, err := os.OpenFile(procsPath, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	_, err = fmt.Fprintf(file, "%d\n", pid)
+	return err
 }
 
 // Start 启动唯一后台实例；API 不因核心停止或没有调度任务而退出。

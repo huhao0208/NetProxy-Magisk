@@ -1403,3 +1403,23 @@ func TestWorkerRetryStopsWhenAutoUpdateDisabled(t *testing.T) {
 		t.Fatal("关闭最后一个自动订阅后 Worker 未完成调度")
 	}
 }
+
+func TestMoveWorkerToRootCgroupWritesPID(t *testing.T) {
+	procsFile := filepath.Join(t.TempDir(), "cgroup.procs")
+	if err := os.WriteFile(procsFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveWorkerToRootCgroup(24680, procsFile); err != nil {
+		t.Fatalf("写入模拟 cgroup.procs 失败: %v", err)
+	}
+	content, err := os.ReadFile(procsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "24680\n" {
+		t.Fatalf("写入的 PID 内容不匹配: %q", string(content))
+	}
+	if err := moveWorkerToRootCgroup(0, procsFile); err != nil {
+		t.Fatalf("无效 PID 应安全跳过: %v", err)
+	}
+}

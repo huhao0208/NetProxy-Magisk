@@ -465,11 +465,10 @@ func (s *Server) listConfigs(_ context.Context, r *http.Request) (contract.Resul
 }
 
 func (s *Server) configTarget(r *http.Request) (string, error) {
-	query, err := resourceQuery(r, "target")
+	target, err := resourceSingleQuery(r, "target")
 	if err != nil {
 		return "", err
 	}
-	target := query.Get("target")
 	if target == "" {
 		return "", invalid("配置目标不能为空")
 	}
@@ -624,6 +623,9 @@ func resourceEmptyBody(r *http.Request) error {
 }
 
 func resourceQuery(r *http.Request, allowed ...string) (url.Values, error) {
+	if r.URL.RawQuery == "" {
+		return nil, nil
+	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		return nil, invalid("查询参数无效")
@@ -636,12 +638,52 @@ func resourceQuery(r *http.Request, allowed ...string) (url.Values, error) {
 	return query, nil
 }
 
+// resourceSingleQuery 针对只允许单个查询参数的接口避免分配 url.Values map。
+func resourceSingleQuery(r *http.Request, allowedKey string) (string, error) {
+	raw := r.URL.RawQuery
+	if raw == "" {
+		return "", nil
+	}
+	if strings.IndexByte(raw, ';') >= 0 {
+		return "", invalid("查询参数无效")
+	}
+	seen := false
+	result := ""
+	for part := range strings.SplitSeq(raw, "&") {
+		if part == "" {
+			continue
+		}
+		rawKey, rawValue, _ := strings.Cut(part, "=")
+		key := rawKey
+		if strings.ContainsAny(rawKey, "%+") {
+			var err error
+			key, err = url.QueryUnescape(rawKey)
+			if err != nil {
+				return "", invalid("查询参数无效")
+			}
+		}
+		value := rawValue
+		if strings.ContainsAny(rawValue, "%+") {
+			var err error
+			value, err = url.QueryUnescape(rawValue)
+			if err != nil {
+				return "", invalid("查询参数无效")
+			}
+		}
+		if key != allowedKey || seen {
+			return "", invalid("包含未知或重复的查询参数")
+		}
+		seen = true
+		result = value
+	}
+	return result, nil
+}
+
 func resourceGroupQuery(r *http.Request) (string, error) {
-	query, err := resourceQuery(r, "group_id")
+	group, err := resourceSingleQuery(r, "group_id")
 	if err != nil {
 		return "", err
 	}
-	group := query.Get("group_id")
 	return group, resourceGroupID(group, true)
 }
 

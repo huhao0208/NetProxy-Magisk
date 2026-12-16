@@ -103,6 +103,8 @@ func parseClash(ctx context.Context, content string, allowInsecure bool) (provid
 			})
 		}
 	}
+	// 诊断提取完毕后立即释放首轮 YAML 代理切片，避免与二次完整解析双份常驻堆内存。
+	config.Proxies = nil
 	outbounds, endpoints, err := providerparser.ParseClashSubscription(ctx, content)
 	if err != nil {
 		diagnostics = append(diagnostics, provider.Diagnostic{Code: "clash.invalid", Message: err.Error()})
@@ -115,10 +117,11 @@ func parseRaw(ctx context.Context, content string, allowInsecure bool) (provider
 	if decoded, ok := decodeSubscription(content); ok {
 		content = decoded
 	}
-	content = strings.ReplaceAll(content, "\r\n", "\n")
 	var document provider.Document
 	var diagnostics []provider.Diagnostic
-	for index, line := range strings.Split(content, "\n") {
+	lineNumber := 0
+	for line := range strings.SplitSeq(content, "\n") {
+		lineNumber++
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "# ") {
 			continue
@@ -126,7 +129,7 @@ func parseRaw(ctx context.Context, content string, allowInsecure bool) (provider
 		outbound, err := parseLink(line)
 		if err != nil {
 			diagnostics = append(diagnostics, provider.Diagnostic{
-				Index:   index + 1,
+				Index:   lineNumber,
 				Source:  sourceLabel(line),
 				Code:    "link.invalid",
 				Message: err.Error(),
@@ -302,12 +305,11 @@ func parsePort(value string) (uint16, error) {
 }
 
 func decodeSubscription(content string) (string, bool) {
-	compact := strings.Map(func(r rune) rune {
-		if r == '\r' || r == '\n' || r == ' ' || r == '\t' {
-			return -1
-		}
-		return r
-	}, content)
+	// 合法 Base64 字符集绝不包含 ':'；明文 URI 订阅直接短路返回，省去数 MB 压缩拷贝与 4 次无效解码。
+	if strings.IndexByte(content, ':') >= 0 {
+		return content, false
+	}
+	compact := compactASCIIWhitespace(content)
 	decoded, ok := decodeBase64(compact)
 	if !ok || !strings.Contains(decoded, "://") {
 		return content, false
@@ -315,16 +317,64 @@ func decodeSubscription(content string) (string, bool) {
 	return decoded, true
 }
 
-func decodeBase64(value string) (string, bool) {
-	encodings := []*base64.Encoding{
-		base64.RawURLEncoding,
-		base64.URLEncoding,
-		base64.RawStdEncoding,
-		base64.StdEncoding,
+func compactASCIIWhitespace(content string) string {
+	hasSpace := false
+	for index := 0; index < len(content); index++ {
+		ch := content[index]
+		if ch == '\r' || ch == '\n' || ch == ' ' || ch == '\t' {
+			hasSpace = true
+			break
+		}
 	}
-	for _, encoding := range encodings {
-		decoded, err := encoding.DecodeString(value)
-		if err == nil {
+	if !hasSpace {
+		return content
+	}
+	buf := make([]byte, 0, len(content))
+	for index := 0; index < len(content); index++ {
+		ch := content[index]
+		if ch == '\r' || ch == '\n' || ch == ' ' || ch == '\t' {
+			continue
+		}
+		buf = append(buf, ch)
+	}
+	return string(buf)
+}
+
+func decodeBase64(value string) (string, bool) {
+	if value == "" {
+		return "", false
+	}
+	hasURLChars := false
+	hasPadding := strings.HasSuffix(value, "=")
+	for index := 0; index < len(value); index++ {
+		ch := value[index]
+		if ch == '-' || ch == '_' {
+			hasURLChars = true
+			break
+		}
+	}
+	var primary *base64.Encoding
+	if hasURLChars {
+		if hasPadding {
+			primary = base64.URLEncoding
+		} else {
+			primary = base64.RawURLEncoding
+		}
+	} else {
+		if hasPadding {
+			primary = base64.StdEncoding
+		} else {
+			primary = base64.RawStdEncoding
+		}
+	}
+	if decoded, err := primary.DecodeString(value); err == nil {
+		return string(decoded), true
+	}
+	for _, encoding := range []*base64.Encoding{base64.RawURLEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.StdEncoding} {
+		if encoding == primary {
+			continue
+		}
+		if decoded, err := encoding.DecodeString(value); err == nil {
 			return string(decoded), true
 		}
 	}
