@@ -26,8 +26,10 @@ test('模块设置只有 module.json 默认文件，字段使用 JSON 原生类�
 test('默认配置只提供 Proxy 和 Auto 策略组，并保留模式与 DNS 语义', () => {
   const expected = structuredClone(upstream)
   expected.$schema = `https://raw.githubusercontent.com/${singBox.repo}/${singBox.currentVersion}/docs/schema.json`
+  expected.log.level = 'warn'
   expected.route.default_http_client = 's-download'
   expected.log.output = 'stderr'
+  expected.route.find_process = false
   expected.experimental.cache_file.path = '/data/adb/modules/netproxy/config/singbox/cache.db'
   expected.experimental.clash_api.external_controller = '127.0.0.1:9999'
   delete expected.experimental.clash_api.external_ui

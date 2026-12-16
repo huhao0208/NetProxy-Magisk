@@ -348,6 +348,9 @@ copy_user_data_locked() {
       mv "$snapshot/current/$entry" "$MODPATH/$entry" || { failed=true; break; }
     done
   fi
+  if [ "$failed" = false ] && [ "$INSTALL_MODE" = preserve ]; then
+    migrate_core_defaults || failed=true
+  fi
   if [ "$failed" = false ] && [ "${1:-}" = verify ]; then
     # 此时仍持有 live 的生命周期锁，暂存配置和校验状态必须使用独立的锁。
     NETPROXY_MODULE_DIR="$MODPATH" NETPROXY_DEV_ROOT="$snapshot/check" \
@@ -532,6 +535,28 @@ finish_install() {
   stop_key_listener
   [ ! -d "${INSTALL_TMP:-}" ] || rm -rf "$INSTALL_TMP"
   return "$result"
+}
+
+# 升级时将旧默认的 info 日志与 find_process 迁移为省电默认；进程/包名规则仍会自动启用查询。
+migrate_core_defaults() {
+  local config="$MODPATH/config/singbox/config.json" temp
+  [ -f "$config" ] || return 0
+  temp="$config.battery.$$"
+  sed \
+    -e 's/"level"[[:space:]]*:[[:space:]]*"info"/"level": "warn"/' \
+    -e 's/"find_process"[[:space:]]*:[[:space:]]*true/"find_process": false/' \
+    "$config" > "$temp" || { rm -f "$temp"; return 1; }
+  if [ ! -s "$temp" ]; then
+    rm -f "$temp"
+    return 1
+  fi
+  if cmp -s "$temp" "$config"; then
+    rm -f "$temp"
+    return 0
+  fi
+  chmod 600 "$temp" || { rm -f "$temp"; return 1; }
+  mv "$temp" "$config" || { rm -f "$temp"; return 1; }
+  return 0
 }
 
 if [ "$BACKGROUND" = true ]; then

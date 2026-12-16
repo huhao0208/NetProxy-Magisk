@@ -262,6 +262,35 @@ test_snapshot_failure() (
   assert_value "$LIVE/data/catalog/default/provider.json" current-provider
 )
 
+test_core_battery_migration() (
+  reset_modules
+  cat > "$LIVE/config/singbox/config.json" <<'JSON'
+{
+  "log": { "level": "info" },
+  "route": { "find_process": true, "final": "Proxy" }
+}
+JSON
+  INSTALL_MODE=preserve
+  copy_user_data_locked
+  grep -Fq '"level": "warn"' "$STAGE/config/singbox/config.json"
+  grep -Fq '"find_process": false' "$STAGE/config/singbox/config.json"
+  grep -Fq '"final": "Proxy"' "$STAGE/config/singbox/config.json"
+  [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
+
+  reset_modules
+  cat > "$LIVE/config/singbox/config.json" <<'JSON'
+{
+  "log": { "level": "debug" },
+  "route": { "find_process": false, "final": "Proxy" }
+}
+JSON
+  INSTALL_MODE=preserve
+  copy_user_data_locked
+  grep -Fq '"level": "debug"' "$STAGE/config/singbox/config.json"
+  grep -Fq '"find_process": false' "$STAGE/config/singbox/config.json"
+  [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
+)
+
 test_snapshot_rename_failure() (
   reset_modules
   mv() {
@@ -751,6 +780,7 @@ test_install_choices
 test_key_events
 test_key_output_descriptor
 test_snapshot_modes
+test_core_battery_migration
 test_snapshot_failure
 test_snapshot_rename_failure
 test_missing_current_data

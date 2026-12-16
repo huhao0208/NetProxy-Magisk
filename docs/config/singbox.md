@@ -40,7 +40,7 @@ runtime/           # 启动时生成的运行时配置
 ```json
 "log": {
   "disabled": false,
-  "level": "info",
+  "level": "warn",
   "output": "stderr",
   "timestamp": true
 }
@@ -71,11 +71,13 @@ Wi-Fi 策略只临时使用 `Direct` 或保存的默认模式，不写回主配�
 
 ### 默认配置来源
 
-默认配置参考 [CHIZI-0618 的上游配置](https://gist.github.com/CHIZI-0618/35f59df7b17bf66ea988d775aaf76152/a950e96dbe9bea70a1cd7905c9d74b21bf0d86a0)。DNS 服务器、匹配顺序、规则集标签与模板、HTTP Client 和路由选项保持一致，包括 `find_process: true`；observability 不额外默认开启。
+默认配置参考 [CHIZI-0618 的上游配置](https://gist.github.com/CHIZI-0618/35f59df7b17bf66ea988d775aaf76152/a950e96dbe9bea70a1cd7905c9d74b21bf0d86a0)。DNS 服务器、匹配顺序、规则集标签与模板、HTTP Client 和路由选项保持一致，仅将 `log.level` 默认设为 `warn`、`route.find_process` 默认设为 `false`，以减少长期运行时的连接日志写盘和逐连接进程查询；observability 不额外默认开启。
 
 仅保留以下部署差异：
 
 - 核心日志输出到 `stderr`，由模块统一保存；缓存、Dashboard 与规则文件使用模块目录。
+- 默认日志级别为 `warn`，避免每个连接产生多条 `info` 日志持续写盘；排查问题时可在管理器改回 `info` 或 `debug`。`find_process` 默认关闭，但存在 `process_name`、`process_path`、`process_path_regex` 或 `package_name` 规则时 sing-box 会自动启用进程查询；Android 分应用分流仍由 eBPF/TUN 按 UID 执行。
+- 保留数据升级时，旧版默认的 `log.level: info` 与 `find_process: true` 会分别迁移为 `warn` 与 `false`；已经改为 `debug`/`trace` 或显式关闭 `find_process` 的配置保持不变。
 - mixed 入站和两个 API 仅监听本机，端口保持 `7080`、`9999`（Clash）与 `9090`（Service）。
 - 不复制上游的示例 Provider、出站和 eBPF 入站，继续由 Catalog 与 `config/inbound/inbound.json` 生成。只输出选中的 eBPF 或 TUN，应用与接口策略按所选后端的原生语义生效。
 - 路由末尾显式保留 `Rule` 的 Proxy 兜底，与原 `route.final` 行为一致，便于修改默认模式后继续切回规则模式。

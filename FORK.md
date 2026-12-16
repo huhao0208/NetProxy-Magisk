@@ -39,6 +39,14 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - 未配置上游签名密钥时，CI 会复用 `Fanju6/NetProxy-Magisk` 最新正式版中已签名的管理器 APK 与平台 Dex，仅替换本分支修改的模块内容；配置完整签名密钥后仍按原流程构建并签名管理器。
 - `main` 分支构建成功后自动更新 `fork-latest` Release，提供固定名称的模块包 `NetProxy-Magisk.zip`、上游签名管理器 `NetProxy.apk` 和上游风格的版本化模块包；刷入模块即包含本分支的遥测移除、性能改动与 Naive 内核。
 
+### 4. 长期运行省电默认
+
+- 默认 `log.level` 由 `info` 改为 `warn`，避免每个连接产生多条 `info` 日志持续写入 `logs/sing-box.log`；需要排查问题时可在管理器改回 `info` 或 `debug`。
+- 默认 `route.find_process` 由 `true` 改为 `false`：默认配置没有进程规则，开启它会让 sing-box 在每个连接上执行 socket 诊断查询和进程路径/包名查询，仅用于连接日志展示。存在 `process_name`、`process_path`、`process_path_regex` 或 `package_name` 规则时，sing-box 会自动启用所需查询；Android 分应用分流由 eBPF/TUN 按 UID 执行，不依赖该选项。
+- 保留数据覆盖升级时，脚本会把旧默认的 `log.level: info` 与 `find_process: true` 迁移为上述省电默认；已经改为 `debug`/`trace` 或显式关闭 `find_process` 的配置保持原样。
+- 同源 `sing-box` 主机实测（200 个本地 mixed 代理连接，含启动日志）：`info` + `find_process: true` 写入 804 行 / 106,730 字节（约每连接 4 行 / 534 字节）；`info` + `false` 为 604 行 / 81,710 字节；`warn` + `false` 为 0 行 / 0 字节。该结果只证明逐连接日志写盘被消除，不代表端到端代理吞吐或整机续航提升 100 倍。
+- 长期运行的主要耗电仍是数据面（TUN/eBPF、加密协议、流量量与弱网重传）和屏幕/射频；控制面已无遥测、无定时轮询网络状态（使用 netlink 事件）、订阅默认 24 小时更新一次，规则集默认 24 小时更新一次。真机耗电、发热、待机电流仍需在 Android 设备上用系统电池统计实测，不能从主机基准外推。
+
 ## 验证
 
 - `go test ./...`：959 项通过（21 个包）。
@@ -49,6 +57,8 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - 使用相同标签在宿主机执行 `sing-box check` 验证 Naive 出站配置：通过；同标签 Schema 生成：通过。
 - `tests/module_scripts_test.sh`：通过；`sh -n` 检查全部被改 Shell 脚本通过。
 - `tests/module_packaging_test.sh` 新增防遥测回归断言（CI 在 Linux 上运行；本机 macOS 缺少 GNU `find -printf` 与 7z，未完整执行）。
+- `tests/default_config_test.mjs`、`tests/module_scripts_test.sh` 验证通过；`tests/customize_hot_update_test.sh` 的迁移函数在 dash 下单独验证通过（完整脚本在 macOS 受 `stat` 参数与 bash 3.2 限制，由 Linux CI 执行）。
+- 主机同源 `sing-box` 日志基准：`info` + `find_process: true` 每连接约 4 行 / 534 字节；省电默认 `warn` + `find_process: false` 为 0 行 / 0 字节（200 连接样本）。
 - 尚未在真实 Android 设备上验证 eBPF/TUN 启动、分应用代理与共享网络；相关改动不影响代理数据面，但首次真机使用仍建议先备份并优先使用 TUN 后端。
 
 ## 下载与安装
