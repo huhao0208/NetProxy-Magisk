@@ -93,18 +93,27 @@ jobs:
         with:
           name: module-package
 
+      - name: 下载本次管理器
+        uses: actions/download-artifact@v8
+        with:
+          name: manager-binaries
+          path: manager-assets
+
       - name: 设置构建元信息
         run: |
           echo "TIMESTAMP=$(TZ='Asia/Shanghai' date +'%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
           echo "SHORT_HASH=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           echo "COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")" >> "$GITHUB_ENV"
 
-      - name: 发布 Pre-release 到 GitHub Release
+      - name: 发布最新构建到 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           base_tag="$(git tag --list 'v*' --sort=-version:refname | head -n 1)"
-          notes_file="$RUNNER_TEMP/nightly-notes.md"
+          notes_file="$RUNNER_TEMP/fork-latest-notes.md"
+          cp "$MODULE_NAME" NetProxy-Magisk.zip
+          cp manager-assets/module/NetProxy.apk NetProxy.apk
 
           {
             echo "同步最新代码变更，仅保留最新版本的构建产物。"
@@ -113,32 +122,44 @@ jobs:
             echo "构建时间: ${TIMESTAMP}"
             echo "提交: \`${SHORT_HASH}\`"
             echo
+            echo "## 下载"
+            echo
+            echo "- 刷入模块（Magisk / KernelSU / APatch）：\`NetProxy-Magisk.zip\`"
+            echo "- 管理器 APK（沿用上游签名版本）：\`NetProxy.apk\`"
+            echo "- 版本化模块包：\`${MODULE_NAME}\`"
+            echo
+            echo "固定下载地址："
+            echo
+            echo "- \`https://github.com/${{ github.repository }}/releases/latest/download/NetProxy-Magisk.zip\`"
+            echo "- \`https://github.com/${{ github.repository }}/releases/latest/download/NetProxy.apk\`"
+            echo
             echo "## 提交记录"
             echo
             if [ -n "$base_tag" ]; then
               git log --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$base_tag..$GITHUB_SHA"
               echo
               echo
-              echo "完整对比: ${{ github.server_url }}/${{ github.repository }}/compare/${base_tag}...nightly"
+              echo "完整对比: ${{ github.server_url }}/${{ github.repository }}/compare/${base_tag}...${GITHUB_SHA}"
             else
               git log --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$GITHUB_SHA"
               echo
             fi
           } > "$notes_file"
 
-          # 删除已有的 nightly 发布和 Tag
+          # 删除已有的滚动发布与旧 nightly，保留最新一份可下载产物
+          gh release delete fork-latest --cleanup-tag -y || true
           gh release delete nightly --cleanup-tag -y || true
-          
+
           # 等待 API 状态同步
           sleep 2
-          
-          # 创建新的 nightly 发布并上传资产
-          gh release create nightly \
+
+          # 创建最新发布并上传资产
+          gh release create fork-latest \
             --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "nightly Pre-release" \
+            --latest \
+            --title "最新自动构建" \
             --notes-file "$notes_file" \
-            "$MODULE_NAME"
+            "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk
 
       - name: Telegram 构建成功通知
         if: success()
@@ -155,7 +176,9 @@ jobs:
             版本: ${{ needs.build.outputs.version }} (build ${{ needs.build.outputs.commit_count }})
             说明: ${{ env.COMMIT_MESSAGE }}
 
-            下载开发包: ${{ github.server_url }}/${{ github.repository }}/releases/tag/nightly
+            下载模块包: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/NetProxy-Magisk.zip
+            下载管理器: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/NetProxy.apk
+            发布页: ${{ github.server_url }}/${{ github.repository }}/releases/tag/fork-latest
             提交记录: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
             构建日志: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 

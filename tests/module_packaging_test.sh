@@ -137,6 +137,10 @@ assert_contains "$CI_WORKFLOW" 'needs: build'
 assert_contains "$CI_WORKFLOW" "needs.build.result == 'success'"
 assert_contains "$CI_WORKFLOW" "verify-android: \${{ needs.changes.outputs.android == 'true' }}"
 assert_contains "$CI_WORKFLOW" 'MODULE_NAME: ${{ needs.build.outputs.module_name }}'
+assert_contains "$CI_WORKFLOW" 'name: manager-binaries'
+assert_contains "$CI_WORKFLOW" 'NetProxy-Magisk.zip'
+assert_contains "$CI_WORKFLOW" 'NetProxy.apk'
+assert_contains "$CI_WORKFLOW" 'gh release create fork-latest'
 assert_contains "$SHARED_WORKFLOW" 'compression-level: 0'
 assert_contains "$SHARED_WORKFLOW" '            src/module/config/singbox'
 assert_contains "$CI_WORKFLOW" '--target "$GITHUB_SHA"'
