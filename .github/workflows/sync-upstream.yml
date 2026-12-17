@@ -3,7 +3,7 @@ name: 每周同步上游代码
 # 每周检查 Fanju6/NetProxy-Magisk 的 main：
 # - 无新提交：结束
 # - 可无冲突合并且通过分支契约校验：创建同步 PR
-# - 存在冲突或校验失败：创建/更新 Issue，不修改 main
+# - 存在冲突或校验失败：写入运行摘要并标记失败，不修改 main
 on:
   schedule:
     - cron: '0 17 * * 0'   # 每周一 01:00 北京时间（= 周日 17:00 UTC）
@@ -142,7 +142,7 @@ jobs:
           overwrite: true
 
   sync:
-    name: 创建同步 PR 或问题单
+    name: 创建同步 PR 或报告阻塞项
     needs: prepare
     if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.status != ''
     runs-on: ubuntu-latest
@@ -150,7 +150,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       SYNC_STATUS: ${{ needs.prepare.outputs.status }}
@@ -178,18 +177,10 @@ jobs:
           set -euo pipefail
 
           dry_run="${DRY_RUN:-false}"
-          issue_title="上游同步受阻：需要手动处理"
-          issue_search="上游同步受阻 in:title"
           upstream_url="https://github.com/${UPSTREAM_REPO}"
-          sync_issue="$(gh issue list --state open --search "$issue_search" \
-            --limit 1 --json number --jq '.[0].number // empty')"
 
           if [ "$SYNC_STATUS" = "up_to_date" ]; then
             echo "上游 main 无待同步提交。"
-            if [ "$dry_run" != "true" ] && [ -n "$sync_issue" ]; then
-              gh issue close "$sync_issue" \
-                --comment "已检测到上游 main 无待同步提交，自动关闭本 Issue。"
-            fi
             exit 0
           fi
 
@@ -236,23 +227,16 @@ jobs:
               echo 'git push origin main'
               echo '```'
               echo
-              echo "处理完成后可关闭本 Issue；下次定时检查会确认是否已同步。"
-              echo
               echo "### 上游提交"
               echo
               cat sync-meta/commits.md 2>/dev/null || true
             } > "$body"
             cat "$body" >> "$GITHUB_STEP_SUMMARY"
             if [ "$dry_run" = "true" ]; then
-              echo "dry_run=true，未创建或更新 Issue。"
+              echo "dry_run=true，仅输出阻塞报告。"
               exit 0
             fi
-            if [ -n "$sync_issue" ]; then
-              gh issue edit "$sync_issue" --title "$issue_title" --body-file "$body"
-            else
-              gh issue create --title "$issue_title" --body-file "$body"
-            fi
-            echo "::error::上游同步未完成，已记录到 Issue。"
+            echo "::error::上游同步未完成，请查看本次运行的摘要与日志。"
             exit 1
           fi
 
@@ -330,7 +314,3 @@ jobs:
             echo
             echo "$pr_url"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$sync_issue" ]; then
-            gh issue close "$sync_issue" \
-              --comment "上游 main 已可无冲突合并，请审查 PR：${pr_url}。"
-          fi
