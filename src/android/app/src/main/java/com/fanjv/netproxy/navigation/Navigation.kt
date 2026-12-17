@@ -109,4 +109,4 @@ val LocalNavigator = staticCompositionLocalOf<Navigator> {
 }
 
 /** 主分页之间的跳转入口（例如首页卡片跳到订阅页）。 */
-val LocalSelectMainDestination = staticCompositionLocalOf<((AppDestination) -> Unit)?> { null }
+internal val LocalSelectMainDestination = staticCompositionLocalOf<((AppDestination) -> Unit)?> { null }

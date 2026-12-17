@@ -79,6 +79,9 @@ import com.fanjv.netproxy.navigation.LocalNavigator
 import com.fanjv.netproxy.navigation.Route
 import top.yukonga.miuix.kmp.basic.Text
 
+private val PolicyMember.displayName: String
+    get() = name.ifBlank { tag }
+
 private const val FILTER_ALL = "__all__"
 private const val FILTER_AUTO = "__auto__"
 private const val FILTER_LOW = "__low__"
