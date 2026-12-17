@@ -12,7 +12,7 @@ internal class ThemePreferenceStore(
         val miuixMonet = if (prefs.contains("miuix_monet")) {
             prefs.getBoolean("miuix_monet", AppThemeDefaults.miuixMonet)
         } else {
-            prefs.getInt("color_mode", 3) in 3..5
+            prefs.getInt("color_mode", if (AppThemeDefaults.miuixMonet) 3 else 2) in 3..5
         }
         return ThemePreferencesSnapshot(
             miuixMonet = miuixMonet,
