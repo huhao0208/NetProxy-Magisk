@@ -210,6 +210,7 @@ internal class InboundViewModel(
         val content = inboundJson.encodeToString(JsonObject(mapOf(partition to JsonPrimitive(value))))
         val draft = InboundDraft(partition, ConfigSnapshot(content, snapshot.revision))
         try {
+            if (partition == "backend" && value != state.value.backend) syncIpv6ForBackend(value)
             val result = repository.apply("inbound/$partition", content, snapshot.revision, confirmed)
             mutableState.update { current ->
                 val previous = current.snapshot!!
@@ -225,6 +226,35 @@ internal class InboundViewModel(
             if (error is CancellationException) throw error
             mutableState.update { it.copy(failedDraft = draft) }
             throw error
+        }
+    }
+
+    /** 切换后端时沿用当前后端的 IPv6 开关，避免目标后端默认接管 IPv6 导致断网。 */
+    private suspend fun syncIpv6ForBackend(target: String) {
+        val snapshot = state.value.snapshot ?: return
+        val source = state.value.backend
+        if (source == target || source !in setOf("ebpf", "tun") || target !in setOf("ebpf", "tun")) return
+        val sourceNative = snapshot.native[source] ?: return
+        val targetNative = snapshot.native[target] ?: return
+        val ipv6 = when (source) {
+            "ebpf" -> sourceNative.ebpfIpv6Enabled()
+            else -> sourceNative.tunIpv6Enabled()
+        }
+        val updated = when (target) {
+            "ebpf" -> targetNative.withEbpfIpv6(ipv6)
+            else -> targetNative.withTunIpv6(ipv6)
+        }
+        if (updated == targetNative) return
+        val revision = snapshot.partitions.getValue(target).revision
+        val content = inboundJson.encodeToString(JsonObject(mapOf(target to updated)))
+        val result = repository.apply("inbound/$target", content, revision)
+        mutableState.update { current ->
+            val previous = current.snapshot ?: return@update current
+            current.copy(snapshot = previous.copy(
+                partitions = previous.partitions + (target to ConfigSnapshot(content, result.revision)),
+                native = previous.native + (target to updated),
+                status = result.status,
+            ))
         }
     }
 

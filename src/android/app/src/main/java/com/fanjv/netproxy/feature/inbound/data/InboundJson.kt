@@ -56,6 +56,27 @@ internal fun JsonObject.withTunIpv6(enabled: Boolean): JsonObject {
     ))
 }
 
+internal fun JsonObject.tunIpv6Enabled(): Boolean = listAt("address").any { ':' in it }
+
+internal fun JsonObject.ebpfIpv6Enabled(): Boolean {
+    val local = objectAt("local")
+    if (local.isEmpty() || local.flagAt("enabled", true)) return local.flagAt("ipv6", true)
+    return objectAt("shared").flagAt("ipv6", true)
+}
+
+internal fun JsonObject.withEbpfIpv6(enabled: Boolean): JsonObject {
+    var updated = this
+    val local = objectAt("local")
+    if (local.isEmpty() || local.flagAt("enabled", true)) {
+        updated = updated.withPath(listOf("local", "ipv6"), JsonPrimitive(enabled))
+    }
+    val shared = objectAt("shared")
+    if (shared.isNotEmpty() && shared.flagAt("enabled", false)) {
+        updated = updated.withPath(listOf("shared", "ipv6"), JsonPrimitive(enabled))
+    }
+    return updated
+}
+
 internal fun JsonObject.withFilter(includeKey: String, excludeKey: String, mode: String, values: List<String>): JsonObject {
     require(mode in setOf("all", "include", "exclude"))
     return withFields(

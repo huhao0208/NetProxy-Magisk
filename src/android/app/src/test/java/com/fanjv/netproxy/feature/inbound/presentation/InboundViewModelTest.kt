@@ -5,6 +5,7 @@ import com.fanjv.netproxy.core.api.*
 import com.fanjv.netproxy.core.config.*
 import com.fanjv.netproxy.core.module.ServiceRepository
 import com.fanjv.netproxy.feature.inbound.data.InboundRepository
+import com.fanjv.netproxy.feature.inbound.data.flagAt
 import com.fanjv.netproxy.feature.inbound.data.textAt
 import com.fanjv.netproxy.feature.inbound.data.listAt
 import com.fanjv.netproxy.feature.inbound.data.objectAt
@@ -44,7 +45,7 @@ class InboundViewModelTest {
     private var onApply: () -> Unit = {}
     private var activeConfirmed = true
     private var actualBackendOverride: String? = null
-    private var ebpf = """{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"dns_mode":"respect_policy","bypass_port":[853]},"shared":{"enabled":false},"udp_timeout":"3m"}"""
+    private var ebpf = """{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"ipv6":false,"dns_mode":"respect_policy","bypass_port":[853]},"shared":{"enabled":false},"udp_timeout":"3m"}"""
     private var tun = """{"type":"tun","tag":"netproxy-in","address":["172.19.0.1/30"],"auto_route":true,"auto_redirect":true,"exclude_interface":["old"],"route_address_set":["untouched"],"multi_queue":true}"""
     private var revision = 1
     private val partitionWrites = mutableMapOf<String, Int>()
@@ -447,6 +448,45 @@ class InboundViewModelTest {
         vm.confirmBackendSwitch()
         vm.idle()
         assertEquals("ebpf", vm.state.value.backend)
+    }
+
+    @Test fun switchingFromTunCarriesDisabledIpv6ToEbpf() = runBlocking {
+        backend = "tun"
+        tun = """{"type":"tun","tag":"netproxy-in","address":["172.19.0.1/30"],"auto_route":true}"""
+        ebpf = """{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"ipv6":true,"dns_mode":"respect_policy"},"shared":{"enabled":false},"udp_timeout":"3m"}"""
+        val vm = viewModel(this)
+        vm.refresh()
+        vm.loaded()
+        calls.clear()
+        vm.requestBackend("ebpf")
+        withTimeout(5_000) { vm.state.first { it.pendingBackend == "ebpf" } }
+        vm.confirmBackendSwitch()
+        vm.idle()
+        assertEquals("ebpf", vm.state.value.backend)
+        assertEquals(listOf("inbound/ebpf", "inbound/backend"),
+            calls.filter { it.path == "/config" && it.method == "PUT" }.map { it.target })
+        val saved = kotlinx.serialization.json.Json.parseToJsonElement(ebpf).jsonObject
+        assertFalse(saved.objectAt("local").flagAt("ipv6", true))
+        assertFalse(vm.state.value.snapshot!!.native.getValue("ebpf").objectAt("local").flagAt("ipv6", true))
+    }
+
+    @Test fun switchingFromEbpfCarriesDisabledIpv6ToTun() = runBlocking {
+        backend = "ebpf"
+        ebpf = """{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"ipv6":false,"dns_mode":"respect_policy"},"shared":{"enabled":false},"udp_timeout":"3m"}"""
+        tun = """{"type":"tun","tag":"netproxy-in","address":["172.19.0.1/30","fdfe:dcba:9876::1/126"],"auto_route":true}"""
+        val vm = viewModel(this)
+        vm.refresh()
+        vm.loaded()
+        calls.clear()
+        vm.requestBackend("tun")
+        withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" } }
+        vm.confirmBackendSwitch()
+        vm.idle()
+        assertEquals("tun", vm.state.value.backend)
+        assertEquals(listOf("inbound/tun", "inbound/backend"),
+            calls.filter { it.path == "/config" && it.method == "PUT" }.map { it.target })
+        val saved = kotlinx.serialization.json.Json.parseToJsonElement(tun).jsonObject
+        assertEquals(listOf("172.19.0.1/30"), saved.listAt("address"))
     }
 
     @Test fun initialLoadPublishesTheFormAndChoicesTogether() = runBlocking {

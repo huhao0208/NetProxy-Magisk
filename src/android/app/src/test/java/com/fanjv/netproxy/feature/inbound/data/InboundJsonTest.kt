@@ -112,6 +112,29 @@ class InboundJsonTest {
         assertEquals(enabled, enabled.withTunIpv6(true))
     }
 
+    @Test fun ipv6PreferenceSyncsBetweenBackendsWithoutTouchingDisabledScope() {
+        val tun = inboundJson.parseToJsonElement("""{"address":["172.19.0.1/30"]}""").jsonObject
+        assertFalse(tun.tunIpv6Enabled())
+        assertTrue(tun.withTunIpv6(true).tunIpv6Enabled())
+
+        val ebpf = inboundJson.parseToJsonElement("""
+            {"local":{"enabled":true,"ipv6":true},"shared":{"enabled":false,"ipv6":true}}
+        """).jsonObject
+        assertTrue(ebpf.ebpfIpv6Enabled())
+        val disabled = ebpf.withEbpfIpv6(false)
+        assertFalse(disabled.ebpfIpv6Enabled())
+        assertFalse(disabled.objectAt("local").flagAt("ipv6", true))
+        assertTrue(disabled.objectAt("shared").flagAt("ipv6", true))
+
+        val sharedOnly = inboundJson.parseToJsonElement("""
+            {"local":{"enabled":false,"ipv6":true},"shared":{"enabled":true,"ipv6":false}}
+        """).jsonObject
+        assertFalse(sharedOnly.ebpfIpv6Enabled())
+        assertTrue(sharedOnly.withEbpfIpv6(true).ebpfIpv6Enabled())
+        assertFalse(sharedOnly.withEbpfIpv6(true).objectAt("local").flagAt("ipv6", true))
+        assertTrue(sharedOnly.withEbpfIpv6(true).objectAt("shared").flagAt("ipv6", true))
+    }
+
     @Test fun interfaceAndMacFiltersAreMutuallyExclusive() {
         for ((include, exclude) in listOf("include_interface" to "exclude_interface", "include_mac_address" to "exclude_mac_address")) {
             val original = inboundJson.parseToJsonElement("""{"$exclude":["old"],"multi_queue":true}""").jsonObject
