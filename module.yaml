@@ -17,4 +17,4 @@ starsRepository: huhao0208/NetProxy-Magisk
 compatibility:
   architectures: [arm64-v8a]
 release:
-  assetPattern: "netproxy-*.zip"
+  assetPattern: "NetProxy-Magisk.zip"

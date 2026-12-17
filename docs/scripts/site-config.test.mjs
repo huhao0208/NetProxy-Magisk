@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import config from '../.vitepress/config.mts'
@@ -74,5 +74,14 @@ describe('文档导航', () => {
     expect(navigation).not.toMatch(/mascot|statistics|tools\/(monet|gacha)/)
     expect(config.themeConfig.sidebar['/mascot/']).toBeUndefined()
     expect(config.themeConfig.sidebar['/tools/']).toBeUndefined()
+  })
+
+  it('静态下载页入口绕过 VitePress SPA 路由', () => {
+    const index = readFileSync(resolve(import.meta.dirname, '../index.md'), 'utf8')
+    expect(index).toMatch(/text: 下载模块\s+link: \/download\.html\s+target: _blank/)
+    const installation = readFileSync(resolve(import.meta.dirname, '../guide/installation.md'), 'utf8')
+    const links = [...installation.matchAll(/\]\(\/download\.html\)(\{[^}]*\})?/g)]
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) expect(link[1]).toContain('target="_blank"')
   })
 })
