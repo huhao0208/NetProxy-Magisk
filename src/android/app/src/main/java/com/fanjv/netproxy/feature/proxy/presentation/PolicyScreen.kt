@@ -79,9 +79,6 @@ import com.fanjv.netproxy.navigation.LocalNavigator
 import com.fanjv.netproxy.navigation.Route
 import top.yukonga.miuix.kmp.basic.Text
 
-private val PolicyMember.displayName: String
-    get() = name.ifBlank { tag }
-
 private const val FILTER_ALL = "__all__"
 private const val FILTER_AUTO = "__auto__"
 private const val FILTER_LOW = "__low__"
@@ -384,6 +381,19 @@ internal fun PolicyScreen(
             }
         }
     }
+}
+
+internal val PolicyMember.displayName: String
+    get() = name.ifEmpty { tag }
+
+internal fun PolicyGroup.displayMembers(sort: Int, live: Boolean): List<PolicyMember> = when (sort) {
+    1, 2 -> {
+        // 每个名称只做一次 Unicode 小写转换，同名成员仍按配置顺序排列。
+        val keyed = items.map { it to it.displayName.lowercase() }
+        keyed.sortedWith(compareBy({ if (sort == 2) it.first.type else "" }, { it.second })).map { it.first }
+    }
+    3 -> if (live) items.sortedBy { it.delay.takeIf { delay -> delay > 0 } ?: Int.MAX_VALUE } else items
+    else -> items
 }
 
 @Composable
