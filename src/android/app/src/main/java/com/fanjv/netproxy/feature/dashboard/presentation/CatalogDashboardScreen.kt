@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -346,31 +345,6 @@ internal fun CatalogDashboardScreen(
                     }
                 }
 
-                item(key = "details") {
-                    ACard(
-                        padding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
-                        onClick = { navigator.push(Route.SystemDetails) },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.Tune, null, Modifier.size(17.dp), tint = p.muted)
-                            Text(
-                                text = stringResource(R.string.a_run_details),
-                                modifier = Modifier.weight(1f),
-                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(700)),
-                                color = p.ink,
-                            )
-                            Text(
-                                text = "CPU ${state.cpuUsage.toInt()}% · ${stringResource(R.string.mem_usage)} ${state.memoryUsage.toInt()}%",
-                                style = TextStyle(fontSize = 10.sp),
-                                color = p.muted,
-                            )
-                            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.muted)
-                        }
-                    }
-                }
             }
         }
         AppSnackbarHost(

@@ -1,6 +1,5 @@
 package com.fanjv.netproxy.core.module
 
-import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -35,7 +34,6 @@ internal data class ModuleAvailability(val state: ModuleConnectionState) {
 }
 
 internal interface ModuleEnvironment {
-    val totalMemoryBytes: Long
     suspend fun availability(): ModuleAvailability
     suspend fun reconnect(address: String)
 }
@@ -72,11 +70,6 @@ internal class AndroidModuleEnvironment(
     context: Context,
     private val client: ModuleApiClient
 ) : ModuleEnvironment {
-    override val totalMemoryBytes: Long = ActivityManager.MemoryInfo().also { info ->
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
-            ?.getMemoryInfo(info)
-    }.totalMem
-
     // 内网地址不一定在默认网络上。沿用网卡顺序，只在前台订阅和网络变化时重新枚举。
     val localAddresses = callbackFlow<Unit> {
         trySend(Unit)

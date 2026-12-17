@@ -11,7 +11,6 @@ class ModuleAccessViewModelTest {
         val cancelled = CompletableDeferred<Unit>()
         val connected = CompletableDeferred<Unit>()
         val vm = ModuleAccessViewModel(object : ModuleEnvironment {
-            override val totalMemoryBytes = 0L
             override suspend fun availability(): ModuleAvailability {
                 entered.complete(Unit)
                 try { awaitCancellation() } finally { cancelled.complete(Unit) }
@@ -29,7 +28,6 @@ class ModuleAccessViewModelTest {
 
     private fun model(scope: CoroutineScope, query: suspend () -> ModuleAvailability) =
         ModuleAccessViewModel(object : ModuleEnvironment {
-            override val totalMemoryBytes = 0L
             override suspend fun availability() = query()
             override suspend fun reconnect(address: String) { query() }
         }, scope)

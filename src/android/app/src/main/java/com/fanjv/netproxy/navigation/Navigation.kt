@@ -73,10 +73,6 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
-    data object SystemDetails : Route
-
-    @Parcelize
-    @Serializable
     data object Recovery : Route
 
 }

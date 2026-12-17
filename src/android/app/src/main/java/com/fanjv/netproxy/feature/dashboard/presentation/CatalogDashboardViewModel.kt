@@ -43,8 +43,6 @@ internal data class CatalogDashboardUiState(
     val uploadBytesPerSecond: Long = 0,
     val downloadTotal: Long = 0,
     val uploadTotal: Long = 0,
-    val cpuUsage: Float = 0f,
-    val memoryUsage: Float = 0f,
     val trafficSamples: List<TrafficSample> = emptyList(),
     val internalIp: String = "--",
     val operation: String = "",
@@ -70,7 +68,6 @@ internal data class CatalogDashboardUiState(
 /** 仅消费模块 API 与共享事件快照，不读取设备配置或 PID。 */
 internal class CatalogDashboardViewModel(
     private val repository: ServiceRepository,
-    totalMemoryBytes: Long,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val localAddresses: Flow<String> = emptyFlow(),
 ) : ViewModel(scope) {
@@ -82,7 +79,7 @@ internal class CatalogDashboardViewModel(
     private var visible = false
     private var stateRevision = 0L
     private val controlMutex = Mutex()
-    private val snapshotReducer = DashboardSnapshotReducer(totalMemoryBytes)
+    private val snapshotReducer = DashboardSnapshotReducer()
     private val trafficReducer = TrafficTimelineReducer()
 
     fun setAvailability(availability: ModuleAvailability?) {

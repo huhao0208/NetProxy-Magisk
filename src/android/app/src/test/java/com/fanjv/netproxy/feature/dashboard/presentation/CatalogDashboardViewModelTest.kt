@@ -75,7 +75,7 @@ class CatalogDashboardViewModelTest {
 
     private fun model(scope: CoroutineScope, transport: Transport) = CatalogDashboardViewModel(
         ServiceRepository(ModuleApiClient(transport = transport)),
-        1_000L, scope,
+        scope,
     ).apply { setAvailability(ModuleAvailability(ModuleConnectionState.READY)) }
 
     private suspend fun CatalogDashboardViewModel.available() = withTimeout(5_000) {
@@ -99,7 +99,7 @@ class CatalogDashboardViewModelTest {
             }
         }
         val addresses = MutableStateFlow("10.0.0.1")
-        val vm = CatalogDashboardViewModel(ServiceRepository(ModuleApiClient(transport, scope)), 1_000L, scope, addresses)
+        val vm = CatalogDashboardViewModel(ServiceRepository(ModuleApiClient(transport, scope)), scope, addresses)
         try {
             vm.setAvailability(ModuleAvailability(ModuleConnectionState.READY))
             vm.setVisible(true)
@@ -144,7 +144,7 @@ class CatalogDashboardViewModelTest {
             }
         }
         val vm = CatalogDashboardViewModel(
-            ServiceRepository(ModuleApiClient(transport, backgroundScope)), 1_000L, backgroundScope
+            ServiceRepository(ModuleApiClient(transport, backgroundScope)), backgroundScope
         )
         fun send(name: String, data: String) {
             events.trySend(ModuleEvent(name, apiSuccess(data).content)).getOrThrow()

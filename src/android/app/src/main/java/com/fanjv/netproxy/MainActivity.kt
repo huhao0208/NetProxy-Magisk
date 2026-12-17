@@ -64,7 +64,6 @@ import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.Subscriptio
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionsScreen
 import com.fanjv.netproxy.feature.dashboard.presentation.CatalogDashboardScreen
 import com.fanjv.netproxy.feature.dashboard.presentation.CatalogDashboardViewModel
-import com.fanjv.netproxy.feature.dashboard.presentation.SystemDetailsScreen
 import com.fanjv.netproxy.feature.kernel.editor.SingBoxJsonEditScreen
 import com.fanjv.netproxy.feature.kernel.presentation.SingBoxKernelSettingsScreen
 import com.fanjv.netproxy.feature.logs.presentation.LogsScreen
@@ -91,7 +90,6 @@ import com.fanjv.netproxy.navigation.Route.InboundSettings
 import com.fanjv.netproxy.navigation.Route.NetworkMatching
 import com.fanjv.netproxy.navigation.Route.RoutingRules
 import com.fanjv.netproxy.navigation.Route.Recovery
-import com.fanjv.netproxy.navigation.Route.SystemDetails
 import com.fanjv.netproxy.navigation.Route.SubscriptionDetails
 import com.fanjv.netproxy.navigation.Route.SubscriptionEdit
 import com.fanjv.netproxy.navigation.Route.ThemeSettings
@@ -274,7 +272,6 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
                     }
                 }
                 entry<ThemeSettings> { ThemeSettingsScreen(viewModel = themeViewModel) }
-                entry<SystemDetails> { SystemDetailsScreen() }
                 entry<Recovery> { RecoveryScreen() }
                 entry<About> { AboutScreen() }
                 entry<Logs> {
@@ -339,8 +336,8 @@ internal fun MainScreen(
     val destinations = availability?.let { mainDestinations(it.available) }
     val activeDestination = destinations?.let { destination.availableIn(it) } ?: AppDestination.Dashboard
     val topRoute = navigator.backStack.lastOrNull()
-    // 仅在主页面位于栈顶且停留在仪表盘标签页，或位于运行详情页时订阅 1 秒实时流量与运行时间，避免其他页面空转耗电。
-    val isDashboardActive = (topRoute is Main && activeDestination == AppDestination.Dashboard) || topRoute is SystemDetails
+    // 仅在主页面位于栈顶且停留在仪表盘标签页时订阅实时流量与运行时间，避免其他页面空转耗电。
+    val isDashboardActive = topRoute is Main && activeDestination == AppDestination.Dashboard
     LaunchedEffect(dashboard, availability) { dashboard.setAvailability(availability) }
     LifecycleResumeEffect(dashboard, isDashboardActive) {
         dashboard.setVisible(isDashboardActive)
@@ -375,14 +372,10 @@ private fun MainPager(
     val topRoute = navigator.backStack.lastOrNull()
     val mainOnTop = topRoute is Main
     val policyPageIndex = destinations.indexOf(AppDestination.Nodes)
-    val policyActive = policyPageIndex >= 0 && (
-        topRoute is SystemDetails || (
-            mainOnTop && (
-                mainPagerState.selectedPage == policyPageIndex ||
-                    destinations.getOrNull(mainPagerState.selectedPage) == AppDestination.Dashboard
-                )
-            )
-        )
+    val policyActive = policyPageIndex >= 0 && mainOnTop && (
+        mainPagerState.selectedPage == policyPageIndex ||
+            destinations.getOrNull(mainPagerState.selectedPage) == AppDestination.Dashboard
+    )
     val policyViewModel = if (policyPageIndex >= 0) {
         val viewModel: PolicyViewModel = netProxyViewModel()
         // 首页节点卡与节点页共享选择状态；其他标签页停止订阅事件，减少后台耗电。

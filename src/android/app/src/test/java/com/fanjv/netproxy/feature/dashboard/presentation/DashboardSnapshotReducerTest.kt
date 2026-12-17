@@ -6,8 +6,8 @@ import org.junit.Test
 
 class DashboardSnapshotReducerTest {
     @Test
-    fun `computes resource usage from a service snapshot`() {
-        val reducer = DashboardSnapshotReducer(totalMemoryBytes = 2_000)
+    fun `updates traffic totals from a service snapshot`() {
+        val reducer = DashboardSnapshotReducer()
         val initial = CatalogDashboardUiState(internalIp = "10.0.0.2")
         reducer.reduce(initial, service(download = 1_000, upload = 500), 1_000)
 
@@ -16,23 +16,18 @@ class DashboardSnapshotReducerTest {
             service(
                 download = 3_000,
                 upload = 1_500,
-                processTicks = 30,
-                systemTicks = 200,
-                memory = 500
             ),
             3_000,
         )
 
         assertEquals(3_000, state.downloadTotal)
         assertEquals(1_500, state.uploadTotal)
-        assertEquals(40f, state.cpuUsage)
-        assertEquals(25f, state.memoryUsage)
         assertEquals("10.0.0.2", state.internalIp)
     }
 
     @Test
     fun `uses service ready time as the only startup time`() {
-        val reducer = DashboardSnapshotReducer(totalMemoryBytes = 1)
+        val reducer = DashboardSnapshotReducer()
 
         val first = reducer.reduce(
             CatalogDashboardUiState(),
@@ -53,7 +48,7 @@ class DashboardSnapshotReducerTest {
 
     @Test
     fun `shows the effective runtime outbound mode`() {
-        val reducer = DashboardSnapshotReducer(totalMemoryBytes = 1)
+        val reducer = DashboardSnapshotReducer()
 
         val state = reducer.reduce(
             CatalogDashboardUiState(),
@@ -69,7 +64,7 @@ class DashboardSnapshotReducerTest {
         val snapshot = service(outboundMode = "Office").copy(
             availableOutboundModes = listOf("Office", "Direct")
         )
-        val state = DashboardSnapshotReducer(1).reduce(
+        val state = DashboardSnapshotReducer().reduce(
             CatalogDashboardUiState(), snapshot, 1_000
         )
         assertEquals("Office", state.outboundMode)
@@ -81,9 +76,6 @@ class DashboardSnapshotReducerTest {
         readyAt: Long = 1,
         download: Long = 0,
         upload: Long = 0,
-        processTicks: Long = 10,
-        systemTicks: Long = 100,
-        memory: Long = 0,
         outboundMode: String = "Rule",
         configuredOutboundMode: String = outboundMode
     ) = ServiceStatusSnapshot(
@@ -92,10 +84,6 @@ class DashboardSnapshotReducerTest {
         readyAt = readyAt,
         downloadTotal = download,
         uploadTotal = upload,
-        processCpuTicks = processTicks,
-        systemCpuTicks = systemTicks,
-        cpuCount = 2,
-        memoryBytes = memory,
         outboundMode = outboundMode,
         configuredOutboundMode = configuredOutboundMode
     )

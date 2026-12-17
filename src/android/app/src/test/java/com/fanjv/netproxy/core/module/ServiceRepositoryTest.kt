@@ -24,8 +24,8 @@ class ServiceRepositoryTest {
             override suspend fun respond(request: ApiTestRequest) = apiSuccess("{}")
             override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
                 consume(ModuleEvent("status", apiSuccess("""{"state":"ready","core_started_at_millis":2000}""").content))
-                consume(ModuleEvent("traffic", apiSuccess("""{"available":true,"started_at_millis":1000,"status":{"memory":0,"connections_in":0,"connections_out":0,"uplink_total":999,"downlink_total":0},"process_cpu_ticks":0,"system_cpu_ticks":0,"cpu_count":1}""").content))
-                consume(ModuleEvent("traffic", apiSuccess("""{"available":true,"started_at_millis":2000,"status":{"memory":0,"connections_in":0,"connections_out":0,"uplink_total":33,"downlink_total":0},"process_cpu_ticks":0,"system_cpu_ticks":0,"cpu_count":1}""").content))
+                consume(ModuleEvent("traffic", apiSuccess("""{"available":true,"started_at_millis":1000,"status":{"connections_in":0,"connections_out":0,"uplink_total":999,"downlink_total":0}}""").content))
+                consume(ModuleEvent("traffic", apiSuccess("""{"available":true,"started_at_millis":2000,"status":{"connections_in":0,"connections_out":0,"uplink_total":33,"downlink_total":0}}""").content))
                 awaitCancellation()
             }
         })
