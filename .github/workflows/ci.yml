@@ -178,8 +178,7 @@ jobs:
             gh release edit fork-latest \
               --title "最新自动构建" \
               --notes-file "$notes_file" \
-              --latest \
-              --target "$GITHUB_SHA"
+              --latest
           else
             gh release create fork-latest \
               --target "$GITHUB_SHA" \
