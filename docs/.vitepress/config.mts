@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitepress'
 
-const siteUrl = 'https://www.netproxy.store'
+const siteUrl = 'https://huhao0208.github.io/NetProxy-Magisk'
 const configuredBase = process.env.NETPROXY_DOCS_BASE || '/'
 const base = configuredBase.endsWith('/') ? configuredBase : `${configuredBase}/`
 
@@ -12,7 +12,7 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   sitemap: {
-    hostname: siteUrl
+    hostname: `${siteUrl}/`
   },
 
   head: [
@@ -22,19 +22,11 @@ export default defineConfig({
     ['meta', { property: 'og:site_name', content: 'NetProxy' }],
     ['meta', { property: 'og:image', content: `${siteUrl}/Screenshot.jpg` }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    [
-      'script',
-      {
-        async: '',
-        src: 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4560980501971534',
-        crossorigin: 'anonymous'
-      }
-    ]
   ],
 
   transformPageData(pageData, { siteConfig }) {
     const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '/').replace(/\.md$/, '')
-    const url = new URL(path, `${siteUrl}/`).href
+    const url = new URL(path.replace(/^\//, ''), `${siteUrl}/`).href
     pageData.frontmatter.head = [
       ...(pageData.frontmatter.head ?? []),
       ['link', { rel: 'canonical', href: url }],
@@ -157,14 +149,14 @@ export default defineConfig({
       ]
     },
 
-    socialLinks: [{ icon: 'github', link: 'https://github.com/Fanju6/NetProxy-Magisk' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/huhao0208/NetProxy-Magisk' }],
     editLink: {
-      pattern: 'https://github.com/Fanju6/NetProxy-Magisk/edit/main/docs/:path',
+      pattern: 'https://github.com/huhao0208/NetProxy-Magisk/edit/main/docs/:path',
       text: '在 GitHub 上编辑此页'
     },
     footer: {
       message: `基于 GPL-3.0 许可证发布 · <a href="${base}privacy">隐私政策</a>`,
-      copyright: 'Copyright © 2024-present Fanju'
+      copyright: 'Copyright © 2024-present Fanju · 本分支由 huhao0208 维护'
     },
     search: { provider: 'local' },
     outline: { label: '本页内容', level: [2, 3] },

@@ -42,8 +42,9 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 - 新增对应单元测试（缺失回退、非缺失错误传播、取消退出）。
 - 内置 `sing-box` 补充 `with_dhcp`、`with_wireguard`、`with_acme` 与 `with_naive_outbound`，并保留原有代理能力与 `with_ebpf`；订阅中的 Naive h2/h3 节点不再因为内核缺少该出站而启动失败，同时避免引入 OpenVPN/OpenConnect 等低频能力造成约 19 MiB 的体积膨胀。
 - Android 端 `with_naive_outbound` 需要 CGO 与 Android NDK，因此内核改为使用 NDK r28 构建；每周资源更新工作流会同步配置 NDK、校验 `with_naive_outbound` 标签，并在宿主机重新生成兼容 Schema。
-- Android 管理器与平台辅助 Dex（`bin/android-platform.dex`）统一使用本分支专属签名密钥从当前 `src/android` 源码实时编译签名，彻底禁用回退拉取上游旧版 Release APK，避免前后端接口或路由契约升级时出现版本错位；未配置 Telegram Secret 时自动跳过通知步骤。
+- Android 管理器与平台辅助 Dex（`bin/android-platform.dex`）统一使用本分支专属签名密钥从当前 `src/android` 源码实时编译签名，彻底禁用回退拉取上游旧版 Release APK，避免前后端接口或路由契约升级时出现版本错位。
 - `main` 分支构建成功后自动更新 `fork-latest` Release，提供固定名称的模块包 `NetProxy-Magisk.zip`、本分支源码构建并签名的 `NetProxy.apk`、在线更新清单 `update.json` 和版本化模块包。
+- 管理器关于页、KernelSU 元数据、README、用户文档和 CI 当前入口均已切到本分支；停用上游 `NetProxy-Releases` 分发与 Telegram 通知，仅通过本仓库 Release 发布 ZIP、APK 与 `update.json`。GPL 署名、`NOTICE`、Go module 路径与 Android 包名保持兼容不变。
 
 ### 4. 长期运行省电默认
 

@@ -10,27 +10,27 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/v/release/Fanju6/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
+  <a href="https://github.com/huhao0208/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/v/release/huhao0208/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
   </a>
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/downloads/Fanju6/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
+  <a href="https://github.com/huhao0208/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/downloads/huhao0208/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
   </a>
   <img src="https://img.shields.io/badge/Core-sing--box-blueviolet?style=flat-square" alt="sing-box Core" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">Download Module & Manager</a> ·
-  <a href="https://www.netproxy.store/">Documentation</a> ·
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/download.html">Download Module & Manager</a> ·
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/">Documentation</a> ·
   <a href="src/android/">Manager Source</a> ·
-  <a href="https://t.me/NetProxy_Magisk">Telegram</a>
+  <a href="https://github.com/huhao0208/NetProxy-Magisk/issues">Report an Issue</a>
 </p>
 
 <p align="center">
   <a href="README.md">中文</a> | English
 </p>
 
-> Personal fork maintained by [huhao0208](https://github.com/huhao0208): telemetry and PostHog reporting are completely removed, Provider summary parsing is optimized, and boot waiting falls back to `getprop` when `resetprop` is unavailable. See [FORK.md](FORK.md) for changes and benchmark data. Upstream: [Fanju6/NetProxy-Magisk](https://github.com/Fanju6/NetProxy-Magisk).
+> Personal fork maintained by [huhao0208](https://github.com/huhao0208): telemetry and PostHog reporting are completely removed, Provider summary parsing is optimized, and boot waiting falls back to `getprop` when `resetprop` is unavailable. See [FORK.md](FORK.md) for changes and benchmark data. Upstream source (GPL attribution and history): [Fanju6/NetProxy-Magisk](https://github.com/Fanju6/NetProxy-Magisk).
 
 ---
 
@@ -59,41 +59,41 @@ Manage everyday tasks with the bundled Android Manager, terminal-style module We
 
 Requires an `arm64-v8a` Android device with Magisk, KernelSU, or APatch. Traffic interception uses root privileges.
 
-eBPF is selected by default. Choose TUN under **Settings → Inbound settings**. See [Installation and Upgrades](https://www.netproxy.store/guide/installation) for device requirements and installation options.
+eBPF is selected by default. Choose TUN under **Settings → Inbound settings**. See [Installation and Upgrades](https://huhao0208.github.io/NetProxy-Magisk/guide/installation) for device requirements and installation options.
 
 1. Download `NetProxy-Magisk.zip` from this fork's [Releases](https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest). It includes the module and Android Manager.
 2. Flash it in your root manager, choose how to retain data and whether to install the Android Manager, then wait for installation to finish.
 3. Open the Android Manager to connect to the module automatically. Import nodes or add a subscription in **Resources**.
 4. In **Proxies**, keep automatic selection or choose a default node. Start the service from **Dashboard**.
 
-The service starts manually by default. Enable **Start on boot** in **Settings** for automatic startup. See [Quick Start](https://www.netproxy.store/guide/quick-start) for initial setup.
+The service starts manually by default. Enable **Start on boot** in **Settings** for automatic startup. See [Quick Start](https://huhao0208.github.io/NetProxy-Magisk/guide/quick-start) for initial setup.
 
 ## Documentation
 
 | Topic | Guide |
 |---|---|
-| Installation and initial setup | [Installation and Upgrades](https://www.netproxy.store/guide/installation) · [Quick Start](https://www.netproxy.store/guide/quick-start) |
-| Nodes, subscriptions, and latency tests | [Nodes and Subscriptions](https://www.netproxy.store/guide/nodes-subscriptions) |
-| Inbounds, per-app proxy, and network sharing | [Inbound Configuration](https://www.netproxy.store/config/inbound) · [eBPF](https://www.netproxy.store/config/ebpf) · [TUN](https://www.netproxy.store/config/tun) |
-| Automatic network switching | [Wi-Fi Policies](https://www.netproxy.store/guide/wifi-policy) |
-| Routing, DNS, and proxy groups | [Configuration Reference](https://www.netproxy.store/config/singbox) · [Proxy Groups](https://www.netproxy.store/config/policy-groups) |
-| Terminal, dashboards, and third-party clients | [CLI](https://www.netproxy.store/guide/cli) · [Control Panels and APIs](https://www.netproxy.store/guide/control-panel) |
-| Troubleshooting and issue reports | [FAQ and Diagnostics](https://www.netproxy.store/guide/faq) |
+| Installation and initial setup | [Installation and Upgrades](https://huhao0208.github.io/NetProxy-Magisk/guide/installation) · [Quick Start](https://huhao0208.github.io/NetProxy-Magisk/guide/quick-start) |
+| Nodes, subscriptions, and latency tests | [Nodes and Subscriptions](https://huhao0208.github.io/NetProxy-Magisk/guide/nodes-subscriptions) |
+| Inbounds, per-app proxy, and network sharing | [Inbound Configuration](https://huhao0208.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://huhao0208.github.io/NetProxy-Magisk/config/ebpf) · [TUN](https://huhao0208.github.io/NetProxy-Magisk/config/tun) |
+| Automatic network switching | [Wi-Fi Policies](https://huhao0208.github.io/NetProxy-Magisk/guide/wifi-policy) |
+| Routing, DNS, and proxy groups | [Configuration Reference](https://huhao0208.github.io/NetProxy-Magisk/config/singbox) · [Proxy Groups](https://huhao0208.github.io/NetProxy-Magisk/config/policy-groups) |
+| Terminal, dashboards, and third-party clients | [CLI](https://huhao0208.github.io/NetProxy-Magisk/guide/cli) · [Control Panels and APIs](https://huhao0208.github.io/NetProxy-Magisk/guide/control-panel) |
+| Troubleshooting and issue reports | [FAQ and Diagnostics](https://huhao0208.github.io/NetProxy-Magisk/guide/faq) |
 
-[Changelog](https://www.netproxy.store/changelog) · [Privacy Policy](https://www.netproxy.store/privacy)
+[Changelog](https://huhao0208.github.io/NetProxy-Magisk/changelog) · [Privacy Policy](https://huhao0208.github.io/NetProxy-Magisk/privacy)
 
 ## Naipi Companions
 
 <p align="center">
-  <a href="https://www.netproxy.store/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="Mint-green pixel-art Naipi Dragon" /></a>
-  <a href="https://www.netproxy.store/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="Naipi Niang with long hair and a blue bow: Leave it to me" /></a>
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="Mint-green pixel-art Naipi Dragon" /></a>
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="Naipi Niang with long hair and a blue bow: Leave it to me" /></a>
 </p>
 
 **Naipi Dragon (奶屁龙)**, the trailblazer of the Pathway Workshop. Loves digging tunnels and taking naps, and occasionally digs an exit straight into the cookie cupboard.
 
 **Naipi Niang (奶屁娘)**, the owner of the Pathway Workshop. Particular and a little proud, she asks "Where are the logs?" while already handing you a warm drink.
 
-[Workshop Stories](https://www.netproxy.store/mascot/) · [Stickers](https://www.netproxy.store/mascot/stickers) · [Supporters](https://www.netproxy.store/mascot/supporters)
+[Workshop Stories](https://huhao0208.github.io/NetProxy-Magisk/mascot/) · [Stickers](https://huhao0208.github.io/NetProxy-Magisk/mascot/stickers) · [Supporters](https://huhao0208.github.io/NetProxy-Magisk/mascot/supporters)
 
 ## Source Layout
 
@@ -122,14 +122,9 @@ Thanks also to [CHIZI-0618/sing-box](https://github.com/CHIZI-0618/sing-box), [X
 
 ## Community and Contributing
 
-- [Telegram Group](https://t.me/NetProxy_Magisk)
-- [Report an Issue](https://github.com/Fanju6/NetProxy-Magisk/issues)
-- [Submit a Pull Request](https://github.com/Fanju6/NetProxy-Magisk/pulls)
+- [Report an Issue](https://github.com/huhao0208/NetProxy-Magisk/issues)
+- [Submit a Pull Request](https://github.com/huhao0208/NetProxy-Magisk/pulls)
 
 ## License
 
 [GPL-3.0 License](LICENSE)
-
-## Star
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=Fanju6/NetProxy-Magisk&type=date&legend=top-left)](https://star-history.dera.page/#Fanju6/NetProxy-Magisk&type=date&legend=top-left)

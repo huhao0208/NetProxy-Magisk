@@ -116,14 +116,21 @@ assert_contains "$RELEASE_WORKFLOW" 'update.json'
 assert_contains "$RELEASE_WORKFLOW" 'releases/download/${TAG}/${MODULE_NAME}'
 assert_contains "$RELEASE_WORKFLOW" 'extract-release-notes.mjs'
 assert_contains "$RELEASE_WORKFLOW" 'body_path: ${{ runner.temp }}/release-notes.md'
-assert_contains "$RELEASE_WORKFLOW" '[模块包]'
-assert_contains "$RELEASE_WORKFLOW" 'dry-run: true'
-assert_contains "$RELEASE_WORKFLOW" 'uses: ./.github/workflows/publish-kernelsu.yml'
+assert_contains "$RELEASE_WORKFLOW" 'verify-module-package.mjs check'
+assert_not_contains "$RELEASE_WORKFLOW" 'NetProxy-Releases|publish-kernelsu|DIST_REPO_TOKEN|module-release@|Telegram|TG_BOT_TOKEN'
 assert_not_contains "$RELEASE_WORKFLOW" 'sync-kernelsu|actions: write'
 [ ! -e "$ROOT/module.json" ]
 [ ! -e "$ROOT/.github/workflows/sync-kernelsu.yml" ]
+[ ! -e "$ROOT/.github/workflows/publish-kernelsu.yml" ]
 assert_contains "$ROOT/module.yaml" 'id: netproxy'
-assert_contains "$ROOT/module.yaml" 'starsRepository: Fanju6/NetProxy-Magisk'
+assert_contains "$ROOT/module.yaml" 'homepage: https://huhao0208.github.io/NetProxy-Magisk/'
+assert_contains "$ROOT/module.yaml" 'support: https://github.com/huhao0208/NetProxy-Magisk/issues'
+assert_contains "$ROOT/module.yaml" 'starsRepository: huhao0208/NetProxy-Magisk'
+assert_not_contains "$ROOT/module.yaml" 'Fanju6/NetProxy-Magisk|netproxy\.store'
+assert_contains "$ROOT/src/module/module.prop" 'author=huhao0208 (upstream: Fanju)'
+assert_contains "$ROOT/src/android/app/src/main/java/com/fanjv/netproxy/feature/about/presentation/AboutScreen.kt" 'https://github.com/huhao0208/NetProxy-Magisk'
+assert_contains "$ROOT/src/android/app/src/main/java/com/fanjv/netproxy/feature/about/presentation/AboutScreen.kt" 'https://huhao0208.github.io/NetProxy-Magisk/download.html'
+assert_not_contains "$ROOT/src/android/app/src/main/java/com/fanjv/netproxy/feature/about/presentation/AboutScreen.kt" 'Fanju6|t\.me/NetProxy'
 assert_not_contains "$RELEASE_WORKFLOW" 'body_path:[[:space:]]*docs/changelog\.md'
 assert_not_contains "$RELEASE_WORKFLOW" 'full_name|lite_name|FULL_NAME|LITE_NAME'
 
@@ -152,18 +159,7 @@ assert_contains "$ROOT/src/module/module.prop" 'updateJson=https://github.com/hu
 assert_contains "$SHARED_WORKFLOW" 'compression-level: 0'
 assert_contains "$SHARED_WORKFLOW" '            src/module/config/singbox'
 assert_contains "$CI_WORKFLOW" '--target "$GITHUB_SHA"'
-assert_contains "$CI_WORKFLOW" 'COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")'
-assert_contains "$CI_WORKFLOW" 'parse-mode: ""'
-sed -n '/      - name: Telegram 构建成功通知/,/        with:/p' "$CI_WORKFLOW" |
-  grep -Fq 'continue-on-error: true' || {
-    printf '%s\n' 'Telegram 通知失败不得改变已成功的构建与发布结果' >&2
-    exit 1
-  }
-if sed -n '/      - name: 发布最新构建到 GitHub Release/,/      - name: Telegram 构建成功通知/p' "$CI_WORKFLOW" |
-    grep -Fq 'continue-on-error:'; then
-  printf '%s\n' '开发包发布失败必须阻止 CI 成功' >&2
-  exit 1
-fi
+assert_not_contains "$CI_WORKFLOW" 'Telegram|TG_BOT_TOKEN|TG_CHAT_ID|thread-id|telegram-github-action'
 assert_not_contains "$CI_WORKFLOW" 'github.event.head_commit.message'
 assert_not_contains "$CI_WORKFLOW" 'full_name|lite_name'
 for workflow in "$CI_WORKFLOW" "$RELEASE_WORKFLOW"; do

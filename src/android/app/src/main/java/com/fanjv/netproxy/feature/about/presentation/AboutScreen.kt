@@ -13,10 +13,11 @@ import com.fanjv.netproxy.navigation.LocalNavigator
 internal fun AboutScreen() {
     val navigator = LocalNavigator.current
     val uriHandler = LocalUriHandler.current
+    val downloadLabel = stringResource(R.string.about_download)
     val linksHtml = stringResource(
         id = R.string.about_source_code,
-        "<b><a href=\"https://github.com/Fanju6/NetProxy-Magisk\">GitHub</a></b>",
-        "<b><a href=\"https://t.me/NetProxy_Magisk\">Telegram</a></b>",
+        "<b><a href=\"https://github.com/huhao0208/NetProxy-Magisk\">GitHub</a></b>",
+        "<b><a href=\"https://huhao0208.github.io/NetProxy-Magisk/download.html\">$downloadLabel</a></b>",
     )
 
     AboutScreenMiuix(

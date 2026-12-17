@@ -10,27 +10,27 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/v/release/Fanju6/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
+  <a href="https://github.com/huhao0208/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/v/release/huhao0208/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
   </a>
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/downloads/Fanju6/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
+  <a href="https://github.com/huhao0208/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/downloads/huhao0208/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
   </a>
   <img src="https://img.shields.io/badge/Core-sing--box-blueviolet?style=flat-square" alt="sing-box Core" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">下载模块与管理器</a> ·
-  <a href="https://www.netproxy.store/">使用文档</a> ·
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/download.html">下载模块与管理器</a> ·
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/">使用文档</a> ·
   <a href="src/android/">管理器源码</a> ·
-  <a href="https://t.me/NetProxy_Magisk">Telegram</a>
+  <a href="https://github.com/huhao0208/NetProxy-Magisk/issues">问题反馈</a>
 </p>
 
 <p align="center">
   中文 | <a href="README_EN.md">English</a>
 </p>
 
-> 本仓库是 [huhao0208](https://github.com/huhao0208) 维护的个人分支：已彻底移除遥测与 PostHog 上报，优化 Provider 摘要解析性能，并为缺少 `resetprop` 的 Root 环境增加开机等待回退。变更记录与基准数据见 [FORK.md](FORK.md)。上游仓库：[Fanju6/NetProxy-Magisk](https://github.com/Fanju6/NetProxy-Magisk)。
+> 本仓库是 [huhao0208](https://github.com/huhao0208) 维护的个人分支：已彻底移除遥测与 PostHog 上报，优化 Provider 摘要解析性能，并为缺少 `resetprop` 的 Root 环境增加开机等待回退。变更记录与基准数据见 [FORK.md](FORK.md)。上游来源（GPL 署名与历史归属）：[Fanju6/NetProxy-Magisk](https://github.com/Fanju6/NetProxy-Magisk)。
 
 ---
 
@@ -59,41 +59,41 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 运行环境为 `arm64-v8a` Android 设备与 Magisk、KernelSU 或 APatch，使用 Root 权限接管流量。
 
-全新安装默认使用 TUN 接管本机流量，可在“设置 → 入站设置”中切换至 eBPF。保留数据升级沿用所选后端。设备能力要求与安装选项见[安装与升级](https://www.netproxy.store/guide/installation)。
+全新安装默认使用 TUN 接管本机流量，可在“设置 → 入站设置”中切换至 eBPF。保留数据升级沿用所选后端。设备能力要求与安装选项见[安装与升级](https://huhao0208.github.io/NetProxy-Magisk/guide/installation)。
 
 1. 从[手机下载页](https://huhao0208.github.io/NetProxy-Magisk/download.html)或[本分支 Releases](https://github.com/huhao0208/NetProxy-Magisk/releases/tag/fork-latest)下载 `NetProxy-Magisk.zip`，内含模块和 Android 管理器。KernelSU 文件选择器无法选中 ZIP 时优先使用下载页。
 2. 在 Root 管理器中刷入，按提示选择数据保留方式及是否安装管理器；等待安装完成。
 3. 打开 Android 管理器，自动连接模块，在“资源”页导入节点或添加订阅。
 4. 在“代理”页保留自动选择或指定默认节点，返回“仪表盘”启动服务。
 
-服务默认手动启动，开机自启可在“设置”中开启。首次配置参阅[快速开始](https://www.netproxy.store/guide/quick-start)。
+服务默认手动启动，开机自启可在“设置”中开启。首次配置参阅[快速开始](https://huhao0208.github.io/NetProxy-Magisk/guide/quick-start)。
 
 ## 使用文档
 
 | 内容 | 文档 |
 |---|---|
-| 安装与首次配置 | [安装与升级](https://www.netproxy.store/guide/installation) · [快速开始](https://www.netproxy.store/guide/quick-start) |
-| 节点、订阅与测速 | [节点与订阅](https://www.netproxy.store/guide/nodes-subscriptions) |
-| 入站、分应用与共享网络 | [入站配置](https://www.netproxy.store/config/inbound) · [eBPF](https://www.netproxy.store/config/ebpf) · [TUN](https://www.netproxy.store/config/tun) |
-| 网络自动切换 | [Wi-Fi 自动策略](https://www.netproxy.store/guide/wifi-policy) |
-| 路由、DNS 与策略组 | [配置参考](https://www.netproxy.store/config/singbox) · [策略分组](https://www.netproxy.store/config/policy-groups) |
-| 终端、面板与第三方客户端 | [CLI](https://www.netproxy.store/guide/cli) · [控制面板与 API](https://www.netproxy.store/guide/control-panel) |
-| 故障排查与问题反馈 | [常见问题与诊断](https://www.netproxy.store/guide/faq) |
+| 安装与首次配置 | [安装与升级](https://huhao0208.github.io/NetProxy-Magisk/guide/installation) · [快速开始](https://huhao0208.github.io/NetProxy-Magisk/guide/quick-start) |
+| 节点、订阅与测速 | [节点与订阅](https://huhao0208.github.io/NetProxy-Magisk/guide/nodes-subscriptions) |
+| 入站、分应用与共享网络 | [入站配置](https://huhao0208.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://huhao0208.github.io/NetProxy-Magisk/config/ebpf) · [TUN](https://huhao0208.github.io/NetProxy-Magisk/config/tun) |
+| 网络自动切换 | [Wi-Fi 自动策略](https://huhao0208.github.io/NetProxy-Magisk/guide/wifi-policy) |
+| 路由、DNS 与策略组 | [配置参考](https://huhao0208.github.io/NetProxy-Magisk/config/singbox) · [策略分组](https://huhao0208.github.io/NetProxy-Magisk/config/policy-groups) |
+| 终端、面板与第三方客户端 | [CLI](https://huhao0208.github.io/NetProxy-Magisk/guide/cli) · [控制面板与 API](https://huhao0208.github.io/NetProxy-Magisk/guide/control-panel) |
+| 故障排查与问题反馈 | [常见问题与诊断](https://huhao0208.github.io/NetProxy-Magisk/guide/faq) |
 
-[更新日志](https://www.netproxy.store/changelog) · [隐私政策](https://www.netproxy.store/privacy)
+[更新日志](https://huhao0208.github.io/NetProxy-Magisk/changelog) · [隐私政策](https://huhao0208.github.io/NetProxy-Magisk/privacy)
 
 ## 奶屁伙伴
 
 <p align="center">
-  <a href="https://www.netproxy.store/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="薄荷色像素奶屁龙" /></a>
-  <a href="https://www.netproxy.store/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="长发蓝蝴蝶结的奶屁娘：交给我" /></a>
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="薄荷色像素奶屁龙" /></a>
+  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="长发蓝蝴蝶结的奶屁娘：交给我" /></a>
 </p>
 
 **奶屁龙**，通路工坊的开路员。爱挖洞，也爱打盹，偶尔会把出口挖到饼干柜里。
 
 **奶屁娘**，通路工坊的主人。讲究、有点傲娇，嘴上问着“日志呢？”，手里已经递来一杯热饮。
 
-[工坊故事](https://www.netproxy.store/mascot/) · [表情包](https://www.netproxy.store/mascot/stickers) · [股东名册](https://www.netproxy.store/mascot/supporters)
+[工坊故事](https://huhao0208.github.io/NetProxy-Magisk/mascot/) · [表情包](https://huhao0208.github.io/NetProxy-Magisk/mascot/stickers) · [股东名册](https://huhao0208.github.io/NetProxy-Magisk/mascot/supporters)
 
 ## 源码结构
 
@@ -122,14 +122,9 @@ tests/               契约与回归测试
 
 ## 交流与贡献
 
-- [Telegram 群组](https://t.me/NetProxy_Magisk)
-- [提交 Issue](https://github.com/Fanju6/NetProxy-Magisk/issues)
-- [提交 Pull Request](https://github.com/Fanju6/NetProxy-Magisk/pulls)
+- [提交 Issue](https://github.com/huhao0208/NetProxy-Magisk/issues)
+- [提交 Pull Request](https://github.com/huhao0208/NetProxy-Magisk/pulls)
 
 ## 许可证
 
 [GPL-3.0 License](LICENSE)
-
-## Star
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=Fanju6/NetProxy-Magisk&type=date&legend=top-left)](https://star-history.dera.page/#Fanju6/NetProxy-Magisk&type=date&legend=top-left)

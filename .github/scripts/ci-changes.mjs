@@ -14,7 +14,6 @@ function isSharedBuildInput(path) {
     path === '.github/workflows/ci.yml' ||
     path === '.github/workflows/build-module.yml' ||
     path === '.github/workflows/release.yml' ||
-    path === '.github/workflows/publish-kernelsu.yml' ||
     path === '.github/workflows/update-resources.yml' ||
     path === '.github/workflows/verify.yml'
 }

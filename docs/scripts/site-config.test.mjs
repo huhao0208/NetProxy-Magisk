@@ -11,11 +11,11 @@ function pageHead(relativePath, title, description = '') {
 
 describe('页面元数据', () => {
   it.each([
-    ['index.md', 'https://www.netproxy.store/'],
-    ['statistics.md', 'https://www.netproxy.store/statistics'],
-    ['config/module.md', 'https://www.netproxy.store/config/module'],
-    ['config/tun.md', 'https://www.netproxy.store/config/tun'],
-    ['mascot/index.md', 'https://www.netproxy.store/mascot/']
+    ['index.md', 'https://huhao0208.github.io/NetProxy-Magisk/'],
+    ['statistics.md', 'https://huhao0208.github.io/NetProxy-Magisk/statistics'],
+    ['config/module.md', 'https://huhao0208.github.io/NetProxy-Magisk/config/module'],
+    ['config/tun.md', 'https://huhao0208.github.io/NetProxy-Magisk/config/tun'],
+    ['mascot/index.md', 'https://huhao0208.github.io/NetProxy-Magisk/mascot/']
   ])('%s 使用独立规范地址', (path, url) => {
     const head = pageHead(path, '页面标题')
     expect(head).toContainEqual(['link', { rel: 'canonical', href: url }])
@@ -44,7 +44,17 @@ describe('页面元数据', () => {
 describe('文档导航', () => {
   it('顶部保留四个文字入口与一个 GitHub 图标', () => {
     expect(config.themeConfig.nav.map(item => item.text)).toEqual(['开始使用', '配置参考', '更新日志', '更多'])
-    expect(config.themeConfig.socialLinks).toEqual([{ icon: 'github', link: 'https://github.com/Fanju6/NetProxy-Magisk' }])
+    expect(config.themeConfig.socialLinks).toEqual([{ icon: 'github', link: 'https://github.com/huhao0208/NetProxy-Magisk' }])
+  })
+
+  it('不加载第三方广告或统计脚本', () => {
+    expect(JSON.stringify(config.head)).not.toMatch(/googlesyndication|adsbygoogle|google-analytics|posthog/i)
+  })
+
+  it('源码编辑入口和版权信息使用本分支并保留上游署名', () => {
+    expect(config.themeConfig.editLink.pattern).toBe('https://github.com/huhao0208/NetProxy-Magisk/edit/main/docs/:path')
+    expect(config.themeConfig.footer.copyright).toContain('huhao0208')
+    expect(config.themeConfig.footer.copyright).toContain('Fanju')
   })
 
   it('更多菜单按三组组织，所有导航指向已有页面', () => {

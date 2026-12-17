@@ -13,7 +13,6 @@ on:
       - '.github/workflows/ci.yml'
       - '.github/workflows/build-module.yml'
       - '.github/workflows/release.yml'
-      - '.github/workflows/publish-kernelsu.yml'
       - '.github/workflows/update-resources.yml'
       - '.github/workflows/verify.yml'
       - '.github/actions/**'
@@ -81,8 +80,6 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       COMMIT_COUNT: ${{ needs.build.outputs.commit_count }}
       MODULE_NAME: ${{ needs.build.outputs.module_name }}
-      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
       - name: 拉取提交记录
         uses: actions/checkout@v7
@@ -105,7 +102,6 @@ jobs:
         run: |
           echo "TIMESTAMP=$(TZ='Asia/Shanghai' date +'%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
           echo "SHORT_HASH=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          echo "COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")" >> "$GITHUB_ENV"
 
       - name: 发布最新构建到 GitHub Release
         env:
@@ -171,50 +167,4 @@ jobs:
             --title "最新自动构建" \
             --notes-file "$notes_file" \
             "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk update.json
-
-      - name: Telegram 构建成功通知
-        if: success() && env.TG_BOT_TOKEN != '' && env.TG_CHAT_ID != ''
-        continue-on-error: true
-        uses: cbrgm/telegram-github-action@v1
-        with:
-          token: ${{ secrets.TG_BOT_TOKEN }}
-          to: ${{ secrets.TG_CHAT_ID }}
-          thread-id: 2275
-          parse-mode: ""
-          message: |
-            持续集成构建成功
-
-            版本: ${{ needs.build.outputs.version }} (build ${{ needs.build.outputs.commit_count }})
-            说明: ${{ env.COMMIT_MESSAGE }}
-
-            下载模块包: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/NetProxy-Magisk.zip
-            下载管理器: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/NetProxy.apk
-            发布页: ${{ github.server_url }}/${{ github.repository }}/releases/tag/fork-latest
-            提交记录: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
-            构建日志: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-  failure:
-    name: 通知验证或发布失败
-    needs: [changes, build, publish]
-    if: always() && contains(needs.*.result, 'failure')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-    steps:
-      - name: 失败通知
-        if: env.TG_BOT_TOKEN != '' && env.TG_CHAT_ID != ''
-        continue-on-error: true
-        uses: cbrgm/telegram-github-action@v1
-        with:
-          token: ${{ secrets.TG_BOT_TOKEN }}
-          to: ${{ secrets.TG_CHAT_ID }}
-          thread-id: 2275
-          parse-mode: markdown
-          message: |
-            **持续集成失败！**
-
-            提交: `${{ github.sha }}`
-            [点击查看构建日志](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
 

@@ -261,7 +261,8 @@
     <string name="module_address">Local HTTPS address</string>
     <string name="module_address_invalid">Use a numeric loopback HTTPS address, such as https://127.0.0.1:9091</string>
     <string name="no_module_summary">Check that the module background service is running. Tap to reconnect.</string>
-    <string name="about_source_code">View source on %1$s&lt;br/&gt;Join our %2$s channel</string>
+    <string name="about_source_code">View source on %1$s&lt;br/&gt;Download from %2$s</string>
+    <string name="about_download">Download page</string>
     <string name="settings_theme">Appearance</string>
     <string name="settings_theme_summary">Colors and interface scale</string>
     <string name="dashboard_preview">Dashboard preview</string>

@@ -4,14 +4,16 @@ id: netproxy
 name: NetProxy
 summary: Android sing-box 透明代理模块，支持 eBPF、TUN、节点订阅和应用代理。
 description: .github/kernelsu/README.md
-homepage: https://netproxy.store
-support: https://github.com/Fanju6/NetProxy-Magisk/issues
+homepage: https://huhao0208.github.io/NetProxy-Magisk/
+support: https://github.com/huhao0208/NetProxy-Magisk/issues
 icon: .github/kernelsu/icon.png
 tags: [network, proxy]
 authors:
-  - name: Fanju
+  - name: huhao0208
+    url: https://github.com/huhao0208
+  - name: Fanju (upstream)
     url: https://github.com/Fanju6
-starsRepository: Fanju6/NetProxy-Magisk
+starsRepository: huhao0208/NetProxy-Magisk
 compatibility:
   architectures: [arm64-v8a]
 release:
