@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,11 +23,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -60,9 +57,7 @@ import com.fanjv.netproxy.core.ui.component.ACard
 import com.fanjv.netproxy.core.ui.component.AEmptyState
 import com.fanjv.netproxy.core.ui.component.AFilterChip
 import com.fanjv.netproxy.core.ui.component.AHint
-import com.fanjv.netproxy.core.ui.component.AIconBox
 import com.fanjv.netproxy.core.ui.component.AListCard
-import com.fanjv.netproxy.core.ui.component.AAddCard
 import com.fanjv.netproxy.core.ui.component.ARoundButton
 import com.fanjv.netproxy.core.ui.component.ASearchField
 import com.fanjv.netproxy.core.ui.component.ASettingRow
@@ -80,10 +75,8 @@ import com.fanjv.netproxy.navigation.Route
 import top.yukonga.miuix.kmp.basic.Text
 
 private const val FILTER_ALL = "__all__"
-private const val FILTER_AUTO = "__auto__"
-private const val FILTER_LOW = "__low__"
 
-/** 节点页：双列/单列切换、闪电分组测速、搜索筛选与延迟排序。 */
+/** 节点页：按策略组筛选、双列/单列切换、分组测速、搜索与延迟排序。 */
 @Composable
 internal fun PolicyScreen(
     bottomPadding: Dp,
@@ -121,38 +114,22 @@ internal fun PolicyScreen(
     )
 
     val groups = state.snapshot?.groups.orEmpty()
-    val allMembers = remember(groups) { groups.flatMap { it.items } }
-    val regions = remember(allMembers) {
-        allMembers.mapNotNull { member ->
-            member.displayName.substringBefore(' ').substringBefore('·').trim().takeIf { it.isNotEmpty() }
-        }.distinct().take(5)
-    }
-    val filters = remember(regions) { listOf(FILTER_ALL, FILTER_AUTO) + regions + FILTER_LOW }
-    val subscriptionSuffix = stringResource(R.string.policy_subscription_group_suffix)
+    val groupTags = remember(groups) { groups.map { it.tag } }
+    val activeFilter = filter.takeIf { it == FILTER_ALL || it in groupTags } ?: FILTER_ALL
+    val visibleGroups = groups.filter { activeFilter == FILTER_ALL || it.tag == activeFilter }
     val canTest = state.live && !state.operating
 
     // 缓存各分组的筛选与排序结果，避免节点页高频重组时重复遍历与排序。
-    val visibleMembersByGroup = remember(groups, query, filter, sortByDelay) {
+    val visibleMembersByGroup = remember(groups, query, activeFilter, sortByDelay) {
         val text = query.trim().lowercase()
         groups.associate { group ->
+            if (activeFilter != FILTER_ALL && group.tag != activeFilter) return@associate group.tag to emptyList()
             val filtered = group.items.filter { member ->
                 if (text.isNotEmpty()) {
                     val haystack = "${member.displayName} ${member.tag} ${member.type}".lowercase()
                     if (!haystack.contains(text)) return@filter false
                 }
-                when (filter) {
-                    FILTER_ALL -> true
-                    FILTER_AUTO -> member.type.equals("urltest", ignoreCase = true) ||
-                        member.type.equals("fallback", ignoreCase = true) ||
-                        member.tag.equals("Auto", ignoreCase = true) ||
-                        member.displayName.contains("auto", ignoreCase = true) ||
-                        member.displayName.contains("自动")
-                    FILTER_LOW -> member.delay in 1..80
-                    else -> {
-                        val region = member.displayName.substringBefore(' ').substringBefore('·').trim()
-                        region == filter
-                    }
-                }
+                true
             }
             val ordered = if (sortByDelay) {
                 filtered.sortedWith(
@@ -213,15 +190,10 @@ internal fun PolicyScreen(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        filters.forEach { key ->
+                        (listOf(FILTER_ALL) + groupTags).forEach { key ->
                             AFilterChip(
-                                text = when (key) {
-                                    FILTER_ALL -> stringResource(R.string.a_filter_all)
-                                    FILTER_AUTO -> stringResource(R.string.a_filter_auto)
-                                    FILTER_LOW -> stringResource(R.string.a_filter_low)
-                                    else -> key
-                                },
-                                selected = filter == key,
+                                text = if (key == FILTER_ALL) stringResource(R.string.a_filter_all) else key,
+                                selected = activeFilter == key,
                                 onClick = { filter = key },
                             )
                         }
@@ -239,7 +211,7 @@ internal fun PolicyScreen(
                     }
                 }
 
-                groups.forEach { group ->
+                visibleGroups.forEach { group ->
                     val selectedTag = state.selectedMember(group)
                     val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
                     val isCollapsed = group.tag in collapsed
@@ -336,12 +308,6 @@ internal fun PolicyScreen(
                         )
                     }
                 }
-                item(key = "add", span = { GridItemSpan(maxLineSpan) }) {
-                    AAddCard(
-                        text = stringResource(R.string.a_add_group),
-                        onClick = { navigator.push(Route.PolicyGroupEdit()) },
-                    )
-                }
             }
         }
         AppSnackbarHost(
@@ -361,30 +327,10 @@ internal fun PolicyScreen(
                     icon = Icons.Rounded.Refresh,
                     title = stringResource(R.string.a_group_refresh),
                     subtitle = stringResource(R.string.nodes),
-                    onClick = {
-                        showManage = false
-                        viewModel.refresh(showProgress = true)
-                    },
-                )
-                ASettingRow(
-                    icon = Icons.Rounded.Layers,
-                    title = stringResource(R.string.a_group_create_sub),
-                    subtitle = stringResource(R.string.policy_create_subscription_groups),
-                    showChevron = true,
-                    onClick = {
-                        showManage = false
-                        viewModel.createSubscriptionGroups(subscriptionSuffix)
-                    },
-                )
-                ASettingRow(
-                    icon = Icons.Rounded.Add,
-                    title = stringResource(R.string.a_add_group),
-                    subtitle = stringResource(R.string.policy_manage_groups),
-                    showChevron = true,
                     divider = false,
                     onClick = {
                         showManage = false
-                        navigator.push(Route.PolicyGroupEdit())
+                        viewModel.refresh(showProgress = true)
                     },
                 )
             }

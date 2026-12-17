@@ -234,12 +234,6 @@ internal class PolicyViewModel(
         }
     }
 
-    fun createSubscriptionGroups(suffix: String) = updateGroups {
-        val count = repository.createSubscriptionGroups(suffix)
-        if (count == 0) UiText.Resource(R.string.policy_subscription_groups_none)
-        else UiText.Resource(R.string.policy_subscription_groups_created, listOf(count))
-    }
-
     private fun updateGroups(change: suspend () -> UiText) {
         if (!visible || mutable.value.stale || mutable.value.operating) return
         read?.cancel()
