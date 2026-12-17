@@ -443,6 +443,8 @@ class InboundViewModelTest {
         vm.loaded()
         assertEquals(true, vm.state.value.ebpfSupported)
         vm.requestBackend("ebpf")
+        withTimeout(5_000) { vm.state.first { it.pendingBackend == "ebpf" } }
+        vm.confirmBackendSwitch()
         vm.idle()
         assertEquals("ebpf", vm.state.value.backend)
     }
