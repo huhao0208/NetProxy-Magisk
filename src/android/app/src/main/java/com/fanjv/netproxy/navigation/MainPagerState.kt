@@ -98,8 +98,8 @@ internal enum class AppDestination(
     val labelRes: Int,
     val icon: ImageVector,
 ) {
-    Dashboard(R.string.dashboard, Icons.Rounded.Dashboard),
-    Nodes(R.string.proxies, Icons.Rounded.Router),
-    Subscriptions(R.string.resources, Icons.Rounded.CloudSync),
+    Dashboard(R.string.a_nav_home, Icons.Rounded.Dashboard),
+    Nodes(R.string.nodes, Icons.Rounded.Router),
+    Subscriptions(R.string.subscriptions, Icons.Rounded.CloudSync),
     Settings(R.string.settings, Icons.Rounded.Settings),
 }

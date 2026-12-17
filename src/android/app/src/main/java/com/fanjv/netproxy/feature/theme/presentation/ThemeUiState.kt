@@ -9,5 +9,6 @@ data class ThemeUiState(
     val keyColor: Int = AppThemeDefaults.keyColor,
     val colorStyle: String = AppThemeDefaults.paletteStyle.name,
     val colorSpec: String = AppThemeDefaults.colorSpec.name,
-    val pageScale: Float = 1.0f
+    val pageScale: Float = 1.0f,
+    val themeMode: String = "system",
 )

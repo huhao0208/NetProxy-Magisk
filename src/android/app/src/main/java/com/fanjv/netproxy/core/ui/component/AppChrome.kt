@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,9 +32,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.Icon
@@ -132,26 +140,48 @@ internal fun AppTopAppBar(
     contentOffset: (() -> Float)? = null,
     titleAlpha: () -> Float = { 1f },
 ) {
-    val backdrop = LocalBarBackdrop.current
-    val state = scrollBehavior?.state
-    val scrolled by remember(state, contentOffset) {
-        derivedStateOf {
-            contentOffset?.invoke()?.let { it < 0f }
-                ?: (state == null || minOf(state.contentOffset, state.heightOffset) < 0f)
+    val p = com.fanjv.netproxy.core.ui.theme.appColors()
+    androidx.compose.foundation.layout.Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .heightIn(min = 52.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            navigationIcon()
+            Column(modifier = Modifier.weight(1f).padding(top = 4.dp)) {
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle.uppercase(),
+                        style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight(750), letterSpacing = 1.1.sp),
+                        color = p.muted,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                }
+                Text(
+                    text = title,
+                    style = TextStyle(
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight(850),
+                        letterSpacing = (-0.8).sp,
+                        lineHeight = 32.sp,
+                    ),
+                    color = p.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = actions,
+            )
         }
+        bottomContent()
     }
-    GlassTopAppBar(
-        title = title, isContentScrolled = scrolled, modifier = modifier,
-        expandable = !compact,
-        backdrop = glassBackdrop(backdrop),
-        largeTitle = if (compact) "" else title,
-        subtitle = subtitle, scrollBehavior = scrollBehavior, titleAlpha = titleAlpha,
-        progressiveBlur = backdrop != null && Build.VERSION.SDK_INT >= 33,
-        navigationIcon = navigationIcon,
-        actions = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
-        },
-        bottomContent = bottomContent)
 }
 
 @Composable

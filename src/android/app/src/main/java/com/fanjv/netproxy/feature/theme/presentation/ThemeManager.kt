@@ -27,6 +27,7 @@ class ThemeManager(prefs: SharedPreferences) {
                 colorStyle = p.colorStyle,
                 colorSpec = p.colorSpec,
                 pageScale = p.pageScale,
+                themeMode = p.themeMode,
             )
         )
         state = _state.asStateFlow()
@@ -55,6 +56,12 @@ class ThemeManager(prefs: SharedPreferences) {
     fun setPageScale(scale: Float) {
         store.setPageScale(scale)
         _state.update { it.copy(pageScale = scale) }
+    }
+
+    fun setThemeMode(mode: String) {
+        if (mode !in setOf("system", "light", "dark")) return
+        store.setThemeMode(mode)
+        _state.update { it.copy(themeMode = mode) }
     }
 }
 

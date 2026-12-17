@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.fanjv.netproxy.core.ui.theme.appColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -24,17 +25,18 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 @Composable
 internal fun AppContentCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = CardDefaults.CornerRadius,
-    insideMargin: PaddingValues = CardDefaults.InsideMargin,
+    cornerRadius: Dp = 20.dp,
+    insideMargin: PaddingValues = PaddingValues(16.dp),
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val palette = appColors()
     val radius = cornerRadius + 4.dp
-    val surface = colorScheme.surfaceContainer
-    val fill = if (selected) colorScheme.primary.copy(alpha = 0.14f).compositeOver(surface) else surface
-    val rim = if (selected) colorScheme.primary.copy(alpha = 0.55f) else contentCardRim()
+    val surface = palette.card
+    val fill = if (selected) palette.accentSoft.compositeOver(surface) else surface
+    val rim = if (selected) palette.accent.copy(alpha = 0.45f) else palette.cardStroke
     Card(
         modifier = modifier.border(
             width = 0.5.dp,

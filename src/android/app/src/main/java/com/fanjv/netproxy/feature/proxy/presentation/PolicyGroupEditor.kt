@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import com.fanjv.netproxy.core.ui.component.AppDialog as OverlayDialog
@@ -83,7 +84,9 @@ internal fun PolicyGroupEditorScreen(
 ) {
     val state by viewModel.editor.collectAsStateWithLifecycle()
     LaunchedEffect(tag) { viewModel.openEditor(tag) }
-    LaunchedEffect(state?.saved) { if (state?.saved == true) onBack() }
+    LaunchedEffect(state?.saved, state?.deleted) {
+        if (state?.saved == true || state?.deleted == true) onBack()
+    }
 
     val draft = state?.draft
     val document = state?.document
@@ -97,6 +100,7 @@ internal fun PolicyGroupEditorScreen(
     val focus = LocalFocusManager.current
     var picker by rememberSaveable { mutableStateOf<PolicyPicker?>(null) }
     var advanced by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     BackHandler(saving) { }
 
     Scaffold(
@@ -107,6 +111,15 @@ internal fun PolicyGroupEditorScreen(
                     scrollBehavior = scroll,
                     navigationIcon = { BackIconButton { if (!saving) onBack() } },
                     actions = {
+                        if (editing && state?.canDelete == true) {
+                            IconButton(onClick = { confirmDelete = true }) {
+                                Icon(
+                                    MiuixIcons.Symbol.Delete.toImageVector(),
+                                    stringResource(R.string.policy_delete_current_group),
+                                    tint = colorScheme.error,
+                                )
+                            }
+                        }
                         IconButton(
                             enabled = state?.canSave == true,
                             onClick = {
@@ -291,6 +304,33 @@ internal fun PolicyGroupEditorScreen(
                 picker = null
             },
         )
+    }
+    if (confirmDelete && tag != null) {
+        OverlayDialog(
+            show = true,
+            title = stringResource(R.string.policy_delete_current_group),
+            summary = stringResource(R.string.policy_delete_group_summary, tag),
+            onDismissRequest = { if (!saving) confirmDelete = false },
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppDialogButton(
+                    text = stringResource(R.string.common_cancel),
+                    enabled = !saving,
+                    modifier = Modifier.weight(1f),
+                    onClick = { confirmDelete = false },
+                )
+                AppDialogButton(
+                    text = stringResource(R.string.policy_delete_current_group),
+                    enabled = !saving,
+                    role = DialogActionRole.Destructive,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        confirmDelete = false
+                        viewModel.deleteEditor()
+                    },
+                )
+            }
+        }
     }
 }
 

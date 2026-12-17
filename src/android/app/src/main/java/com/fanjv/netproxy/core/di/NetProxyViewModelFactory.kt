@@ -16,6 +16,7 @@ import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.Subscriptio
 import com.fanjv.netproxy.feature.dashboard.presentation.CatalogDashboardViewModel
 import com.fanjv.netproxy.feature.kernel.presentation.SingBoxConfigViewModel
 import com.fanjv.netproxy.feature.logs.presentation.LogsViewModel
+import com.fanjv.netproxy.feature.recovery.presentation.RecoveryViewModel
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyGroupEditorViewModel
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyViewModel
 import com.fanjv.netproxy.feature.inbound.presentation.InboundViewModel
@@ -80,6 +81,11 @@ internal class NetProxyViewModelFactory(
             )
 
             LogsViewModel::class.java -> LogsViewModel(container.logRepository)
+            RecoveryViewModel::class.java -> RecoveryViewModel(
+                container.configBackupStore,
+                container.configRepository,
+                container.configurationWrites,
+            )
             ThemeViewModel::class.java -> ThemeViewModel(container.themeManager)
             else -> error("不支持的 ViewModel: ${modelClass.name}")
         } as T

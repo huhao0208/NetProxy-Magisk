@@ -2,31 +2,31 @@ package com.fanjv.netproxy.feature.catalog.presentation.subscriptions
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,11 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -47,51 +49,44 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.di.netProxyViewModel
 import com.fanjv.netproxy.core.ui.UiText
-import com.fanjv.netproxy.core.ui.component.AppBarButton
+import com.fanjv.netproxy.core.ui.component.AAddCard
+import com.fanjv.netproxy.core.ui.component.ACard
+import com.fanjv.netproxy.core.ui.component.AEmptyState
+import com.fanjv.netproxy.core.ui.component.AHint
+import com.fanjv.netproxy.core.ui.component.AIconBox
+import com.fanjv.netproxy.core.ui.component.APill
+import com.fanjv.netproxy.core.ui.component.ARoundButton
+import com.fanjv.netproxy.core.ui.component.ASecondaryButton
+import com.fanjv.netproxy.core.ui.component.ATopBar
 import com.fanjv.netproxy.core.ui.component.AppBottomSheet as OverlayBottomSheet
-import com.fanjv.netproxy.core.ui.component.AppContentCard
 import com.fanjv.netproxy.core.ui.component.AppDialog as OverlayDialog
 import com.fanjv.netproxy.core.ui.component.AppDialogButton
 import com.fanjv.netproxy.core.ui.component.AppOverlayList
 import com.fanjv.netproxy.core.ui.component.AppOverlayListDivider
 import com.fanjv.netproxy.core.ui.component.AppSnackbarHost
-import com.fanjv.netproxy.core.ui.component.AppTopAppBar as TopAppBar
-import com.fanjv.netproxy.core.ui.component.BlurredBar
-import com.fanjv.netproxy.core.ui.component.ContentStatus
 import com.fanjv.netproxy.core.ui.component.DialogActionRole
+import com.fanjv.netproxy.core.ui.component.PillTone
 import com.fanjv.netproxy.core.ui.component.SnackbarNoticeEffect
-import com.fanjv.netproxy.core.ui.component.appBarOverscroll
 import com.fanjv.netproxy.core.ui.component.dialogTextFieldColors
 import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
-import com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop
 import com.fanjv.netproxy.core.ui.formatBytes
 import com.fanjv.netproxy.core.ui.resolve
+import com.fanjv.netproxy.core.ui.theme.appColors
 import com.fanjv.netproxy.feature.catalog.model.CatalogGroupSummary
 import com.fanjv.netproxy.feature.catalog.presentation.nodes.CatalogNodesViewModel
 import com.fanjv.netproxy.navigation.LocalNavigator
 import com.fanjv.netproxy.navigation.Route
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/** 资源页：本地节点与 URL 订阅。 */
+/** 订阅页：订阅额度、有效期、更新与本地配置统一展示。 */
 @Composable
 internal fun SubscriptionsScreen(
-    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    bottomPadding: Dp = 0.dp,
     isActive: Boolean = true,
     nodes: CatalogNodesViewModel,
     viewModel: SubscriptionsViewModel = netProxyViewModel()
@@ -100,8 +95,7 @@ internal fun SubscriptionsScreen(
     val nodeState by nodes.state.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val snackbarHostState = rememberAppSnackbarHostState()
-    val scrollBehavior = MiuixScrollBehavior()
-    val backdrop = rememberBlurBackdrop()
+    val p = appColors()
     var showAddActions by remember { mutableStateOf(false) }
     var addNode by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf("") }
@@ -134,77 +128,92 @@ internal fun SubscriptionsScreen(
         if (nodeState.noticeId > 0) viewModel.refresh(silent = true)
     }
 
-    Scaffold(
-        snackbarHost = {
-            AppSnackbarHost(snackbarHostState, Modifier.padding(bottom = bottomPadding))
-        },
-        topBar = {
-            BlurredBar(backdrop) {
-                TopAppBar(
-                    title = stringResource(R.string.resources),
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        if (state.groups.any { it.type == "subscription" }) {
-                            AppBarButton(
-                                enabled = state.operation.isEmpty(),
-                                onClick = viewModel::updateAll
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                    contentDescription = stringResource(R.string.subscription_update_all),
-                                    tint = colorScheme.onSurface
-                                )
-                            }
-                        }
-                        AppBarButton(onClick = { showAddActions = true }) {
-                            Icon(MiuixIcons.Symbol.Add.toImageVector(), stringResource(R.string.common_add))
-                        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            ATopBar(
+                title = stringResource(R.string.a_subscription_title),
+                actions = {
+                    if (state.groups.any { it.type == "subscription" }) {
+                        ARoundButton(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.subscription_update_all),
+                            onClick = viewModel::updateAll,
+                            enabled = state.operation.isEmpty(),
+                        )
                     }
-                )
-            }
-        },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    ) { innerPadding ->
-        val direction = LocalLayoutDirection.current
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-        ) {
-            when {
-                state.groups.isEmpty() -> ContentStatus(
-                    padding = PaddingValues(top = innerPadding.calculateTopPadding(),
-                        bottom = innerPadding.calculateBottomPadding() + bottomPadding),
-                    text = stringResource(if (state.loadFailed) R.string.subscriptions_read_failed else R.string.subscription_empty),
-                    loading = state.loading,
-                )
-
-                else -> LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scrollEndHaptic()
-                        .appBarOverscroll(scrollBehavior)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(
-                        start = innerPadding.calculateStartPadding(direction) + 12.dp,
-                        top = innerPadding.calculateTopPadding() + 12.dp,
-                        end = innerPadding.calculateEndPadding(direction) + 12.dp,
-                        bottom = innerPadding.calculateBottomPadding() + bottomPadding + 84.dp
+                    ARoundButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.common_add),
+                        onClick = { showAddActions = true },
+                    )
+                },
+            )
+            if (state.groups.isEmpty()) {
+                AEmptyState(
+                    text = stringResource(
+                        when {
+                            state.loading -> R.string.collecting_data
+                            state.loadFailed -> R.string.subscriptions_read_failed
+                            else -> R.string.subscription_empty
+                        }
                     ),
-                    overscrollEffect = null
+                    modifier = Modifier.padding(top = 80.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 4.dp,
+                        bottom = 96.dp + bottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(state.groups, key = CatalogGroupSummary::id) { group ->
                         CatalogGroupCard(
                             group = group,
                             busy = state.operation.isNotEmpty(),
                             onUpdate = { viewModel.updateSubscription(group.id) },
-                            onDelete = { viewModel.remove(group.id) },
                             onEdit = { navigator.push(Route.SubscriptionDetails(group.id)) },
                         )
+                    }
+                    item(key = "add") {
+                        AAddCard(
+                            text = stringResource(R.string.a_subscription_add),
+                            onClick = { showAddActions = true },
+                        )
+                    }
+                    item(key = "protect") {
+                        ACard {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AIconBox(Icons.Rounded.Shield, size = 32.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.a_subscription_protect_title),
+                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750)),
+                                        color = p.ink,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.a_subscription_protect_sub),
+                                        style = TextStyle(fontSize = 10.sp, lineHeight = 14.sp),
+                                        color = p.muted,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+        AppSnackbarHost(
+            snackbarHostState,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp, start = 16.dp, end = 16.dp),
+        )
     }
 
     SubscriptionUpdateSheet(state.operation)
@@ -278,162 +287,168 @@ private fun CatalogGroupCard(
     group: CatalogGroupSummary,
     busy: Boolean,
     onUpdate: () -> Unit,
-    onDelete: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    val p = appColors()
     val isSubscription = group.type == "subscription"
+    if (!isSubscription) {
+        ACard(onClick = onEdit) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = group.name,
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight(750)),
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = stringResource(R.string.subscription_node_count, group.nodeCount) +
+                                " · " + stringResource(R.string.a_subscription_local),
+                            style = TextStyle(fontSize = 10.sp),
+                            color = p.muted,
+                        )
+                    }
+                    APill(
+                        text = stringResource(R.string.a_subscription_available),
+                        tone = PillTone.Green,
+                        icon = Icons.Rounded.Check,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.a_subscription_local_hint),
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(fontSize = 10.sp),
+                        color = p.muted,
+                    )
+                    Text(
+                        text = stringResource(R.string.a_subscription_edit) + " ›",
+                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
+                        color = p.accent,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val usage = group.usage
     val used = (usage?.upload ?: 0L) + (usage?.download ?: 0L)
     val total = usage?.total ?: 0L
     val updatedAt = group.lastSuccessAt.ifBlank { group.updatedAt }
+    val badge = subscriptionBadge(group)
+    val badgeText = when {
+        group.runtimeTag.isNotBlank() -> stringResource(R.string.a_subscription_current_use)
+        badge != null -> stringResource(badge.label)
+        else -> stringResource(R.string.a_subscription_available)
+    }
+    val badgeTone = when {
+        group.runtimeTag.isNotBlank() -> PillTone.Blue
+        badge == SubscriptionUpdateStatus.Failed || badge == SubscriptionUpdateStatus.Expired -> PillTone.Red
+        badge == SubscriptionUpdateStatus.Updating -> PillTone.Amber
+        badge != null -> PillTone.Neutral
+        else -> PillTone.Green
+    }
 
-    AppContentCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        insideMargin = PaddingValues(16.dp),
-        onClick = onEdit
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = group.name,
-                modifier = Modifier.weight(1f),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+    ACard {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.name,
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight(750)),
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = if (updatedAt.isNotBlank()) {
+                            stringResource(
+                                R.string.subscription_updated_at,
+                                stringResource(R.string.subscription_updated_label),
+                                formatDate(updatedAt),
+                            )
+                        } else {
+                            stringResource(R.string.subscription_not_updated)
+                        },
+                        style = TextStyle(fontSize = 10.sp),
+                        color = p.muted,
+                    )
+                }
+                APill(text = badgeText, tone = badgeTone)
+            }
+            Spacer(Modifier.height(14.dp))
+            val fraction = if (total > 0) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(p.chip),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(p.accent),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (!isSubscription) {
-                        stringResource(R.string.subscription_node_count, group.nodeCount)
-                    } else if (total > 0) {
-                        stringResource(
-                            R.string.subscription_usage,
-                            formatBytes(used),
-                            formatBytes(total)
-                        )
+                    text = if (total > 0) {
+                        stringResource(R.string.subscription_usage, formatBytes(used), formatBytes(total))
                     } else {
                         stringResource(R.string.subscription_no_usage)
                     },
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariantSummary
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(fontSize = 10.sp),
+                    color = p.muted,
                 )
-                Text(
-                    text = if (updatedAt.isNotBlank()) {
-                        stringResource(
-                            R.string.subscription_updated_at,
-                            stringResource(
-                                if (isSubscription) {
-                                    R.string.subscription_updated_label
-                                } else {
-                                    R.string.local_config_modified_label
-                                }
-                            ),
-                            formatDate(updatedAt)
-                        )
-                    } else {
-                        stringResource(
-                            if (isSubscription) {
-                                R.string.subscription_not_updated
-                            } else {
-                                R.string.local_config_modified_at
-                            }
-                        )
-                    },
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariantSummary
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            IconButton(
-                onClick = onEdit,
-                minHeight = 35.dp,
-                minWidth = 35.dp,
-                backgroundColor = colorScheme.secondaryContainer
-            ) {
-                Icon(
-                    modifier = Modifier.size(20.dp),
-                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                    contentDescription = stringResource(
-                        if (isSubscription) R.string.subscription_details
-                        else R.string.local_config_details
-                    ),
-                    tint = colorScheme.onSurfaceVariantSummary
-                )
-            }
-            if (isSubscription) {
-                Spacer(Modifier.width(8.dp))
-                IconButton(
-                    onClick = onUpdate,
-                    enabled = !busy,
-                    minHeight = 35.dp,
-                    minWidth = 35.dp,
-                    backgroundColor = colorScheme.secondaryContainer
-                ) {
-                    Icon(
-                        modifier = Modifier.size(20.dp),
-                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                        contentDescription = stringResource(R.string.common_update),
-                        tint = colorScheme.onSurfaceVariantSummary
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                IconButton(
-                    onClick = { showDeleteDialog = true },
-                    enabled = !busy,
-                    minHeight = 35.dp,
-                    minWidth = 35.dp,
-                    backgroundColor = colorScheme.secondaryContainer
-                ) {
-                    Icon(
-                        modifier = Modifier.size(20.dp),
-                        imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
-                        contentDescription = stringResource(R.string.common_delete),
-                        tint = colorScheme.onSurfaceVariantSummary
+                usage?.expire?.takeIf { it > 0 }?.let { expire ->
+                    Text(
+                        text = stringResource(R.string.a_expire_at, formatEpochDate(expire)),
+                        style = TextStyle(fontSize = 10.sp),
+                        color = p.muted,
                     )
                 }
             }
-        }
-    }
-
-    OverlayDialog(
-        show = isSubscription && showDeleteDialog,
-        title = stringResource(R.string.subscription_delete_title),
-        onDismissRequest = { showDeleteDialog = false }
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.subscription_delete_message, group.name))
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppDialogButton(
-                    text = stringResource(R.string.common_cancel),
+                ASecondaryButton(
+                    text = stringResource(R.string.common_update),
+                    icon = Icons.Rounded.Refresh,
+                    enabled = !busy,
                     modifier = Modifier.weight(1f),
-                    onClick = { showDeleteDialog = false }
+                    onClick = onUpdate,
                 )
-                AppDialogButton(
-                    text = stringResource(R.string.common_confirm),
+                ASecondaryButton(
+                    text = stringResource(R.string.a_subscription_view),
+                    icon = Icons.Rounded.Description,
                     modifier = Modifier.weight(1f),
-                    role = DialogActionRole.Destructive,
-                    onClick = {
-                        showDeleteDialog = false
-                        onDelete()
-                    }
+                    onClick = onEdit,
                 )
             }
         }
     }
 }
+
+private fun formatEpochDate(epochSeconds: Long): String = runCatching {
+    DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochSecond(epochSeconds))
+}.getOrElse { epochSeconds.toString() }

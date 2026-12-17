@@ -15,5 +15,6 @@ internal class ThemeViewModel(
     fun setColorStyle(style: String) = manager.setColorStyle(style)
     fun setColorSpec(spec: String) = manager.setColorSpec(spec)
     fun setPageScale(scale: Float) = manager.setPageScale(scale)
+    fun setThemeMode(mode: String) = manager.setThemeMode(mode)
 }
 

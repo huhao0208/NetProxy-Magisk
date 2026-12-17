@@ -56,6 +56,54 @@ class ConfigRepositoryTest {
         assertTrue(temporaryFolder.root.listFiles()!!.isEmpty())
     }
 
+    @Test fun applyBacksUpPreviousContentOnlyAfterWriteSucceeds() = runBlocking {
+        val requests = mutableListOf<String>()
+        val client = ModuleApiClient(transport = TestApiTransport { args ->
+            requests += args.method
+            when (args.method) {
+                "GET" -> {
+                    args.assertConfig("GET", "singbox/route")
+                    snapshot("""{"route":{"final":"old"}}""", "before")
+                }
+                "PUT" -> {
+                    args.assertConfig("PUT", "singbox/route", "before")
+                    output("""{"revision":"after"}""")
+                }
+                else -> error("Unexpected request: $args")
+            }
+        })
+        var backedUp: Pair<String, String>? = null
+        val repository = ConfigRepository(client, backup = { target, content ->
+            backedUp = target to content
+        })
+
+        assertEquals("after", repository.apply("singbox/route", """{"route":{"final":"new"}}""", "before"))
+        assertEquals(listOf("GET", "PUT"), requests)
+        assertEquals("singbox/route" to """{"route":{"final":"old"}}""", backedUp)
+    }
+
+    @Test fun restoreDoesNotReplaceBackupHistoryWithCurrentContent() = runBlocking {
+        val client = ModuleApiClient(transport = TestApiTransport { args ->
+            when (args.method) {
+                "GET" -> snapshot("""{"route":{"final":"broken"}}""", "current")
+                "PUT" -> {
+                    args.assertConfig("PUT", "singbox/route", "current")
+                    output("""{"revision":"restored"}""")
+                }
+                else -> error("Unexpected request: $args")
+            }
+        })
+        var backups = 0
+        val repository = ConfigRepository(client, backup = { _, _ -> backups++ })
+
+        val current = repository.read("singbox/route")
+        val revision = repository.readSnapshot("singbox/route").revision
+        assertEquals("current", revision)
+        assertEquals("restored", repository.restore("singbox/route", """{"route":{"final":"good"}}""", revision))
+        assertEquals("""{"route":{"final":"broken"}}""", current)
+        assertEquals(0, backups)
+    }
+
     @Test fun modulePartitionsDecodeTypedValuesAndIndependentRevisions() = runBlocking {
         val client = ModuleApiClient(transport = TestApiTransport { args ->
             when (args.target) {

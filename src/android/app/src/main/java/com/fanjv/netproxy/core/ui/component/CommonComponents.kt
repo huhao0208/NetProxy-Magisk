@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -52,18 +54,13 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
  */
 @Composable
 fun BackIconButton(onClick: () -> Unit) {
-    AppBarButton(onClick = onClick) {
-        val layoutDirection = LocalLayoutDirection.current
-        val icon = MiuixIcons.Symbol.Back.toImageVector()
-        Icon(
-            modifier = Modifier.graphicsLayer {
-                if (!icon.autoMirror && layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-            },
-            imageVector = icon,
-            contentDescription = stringResource(R.string.back),
-            tint = colorScheme.onSurface,
-        )
-    }
+    ARoundButton(
+        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+        contentDescription = stringResource(R.string.back),
+        onClick = onClick,
+        size = 36.dp,
+        iconSize = 18.dp,
+    )
 }
 
 @Composable

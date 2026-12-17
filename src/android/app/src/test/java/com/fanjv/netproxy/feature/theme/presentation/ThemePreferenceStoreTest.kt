@@ -13,14 +13,15 @@ import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 class ThemePreferenceStoreTest {
     @Test
-    fun emptyPreferencesEnableCyanMonetWithSystemAppearance() {
+    fun emptyPreferencesUseDesignDefaultsWithSystemAppearance() {
         val settings = ThemePreferenceStore(preferences()).read()
 
-        assertTrue(settings.miuixMonet)
-        assertEquals(0xFF00BCD4.toInt(), settings.keyColor)
+        assertFalse(settings.miuixMonet)
+        assertEquals(0xFF2F6BFF.toInt(), settings.keyColor)
         assertTrue(settings.keyColor in keyColorOptions)
         assertEquals(ThemePaletteStyle.TonalSpot.name, settings.colorStyle)
         assertEquals(ThemeColorSpec.Spec2025.name, settings.colorSpec)
+        assertEquals("system", settings.themeMode)
     }
 
     @Test
@@ -32,6 +33,7 @@ class ThemePreferenceStoreTest {
         assertEquals(settings.keyColor, state.keyColor)
         assertEquals(settings.colorStyle, state.colorStyle)
         assertEquals(settings.colorSpec, state.colorSpec)
+        assertEquals(settings.themeMode, state.themeMode)
     }
 
     @Test

@@ -69,6 +69,27 @@ internal class PolicyGroupEditorViewModel(
             }
         }
     }
+
+    fun deleteEditor() {
+        val current = editState.value ?: return
+        val document = current.document ?: return
+        val tag = current.originalTag ?: return
+        if (!current.canDelete) return
+        editState.value = current.copy(saving = true, error = UiText.Empty)
+        viewModelScope.launch {
+            try {
+                repository.deleteGroup(tag, document.initial.type)
+                ensureActive()
+                editState.value = current.copy(deleted = true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                val conflict = (error as? ModuleApiException)?.resultCode == "config.conflict"
+                editState.value = current.copy(error = error.toUiText(), conflict = conflict)
+            }
+        }
+    }
 }
 
 internal data class PolicyEditorState(
@@ -79,8 +100,11 @@ internal data class PolicyEditorState(
     val saving: Boolean = false,
     val conflict: Boolean = false,
     val saved: Boolean = false,
+    val deleted: Boolean = false,
     val error: UiText = UiText.Empty,
 ) {
+    val canDelete: Boolean get() = originalTag != null && !loading && !saving && !conflict && !deleted
+
     val canSave: Boolean get() {
         val value = draft ?: return false
         val base = document ?: return false

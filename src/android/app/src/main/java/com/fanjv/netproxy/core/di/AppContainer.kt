@@ -14,6 +14,7 @@ import com.fanjv.netproxy.feature.catalog.data.NodeImportStore
 import com.fanjv.netproxy.feature.catalog.data.NodeRepository
 import com.fanjv.netproxy.feature.catalog.data.SubscriptionRepository
 import com.fanjv.netproxy.feature.logs.data.LogRepository
+import com.fanjv.netproxy.feature.recovery.data.ConfigBackupStore
 import com.fanjv.netproxy.feature.proxy.data.PolicyDelayStore
 import com.fanjv.netproxy.feature.proxy.data.PolicyRepository
 import com.fanjv.netproxy.feature.inbound.data.InboundRepository
@@ -27,10 +28,14 @@ internal class AppContainer(context: Context) {
     val configurationWrites = ConfigurationWrites(reportFailure = { reportConfigurationSaveFailure(it.userMessage()) })
 
     val serviceRepository = ServiceRepository(apiClient)
+    val configBackupStore = ConfigBackupStore(
+        appContext.getSharedPreferences("config_backups", Context.MODE_PRIVATE)
+    )
     val nodeRepository = NodeRepository(apiClient)
     val subscriptionRepository = SubscriptionRepository(apiClient)
     val configRepository = ConfigRepository(apiClient,
-        awaitPendingWrites = configurationWrites::await)
+        awaitPendingWrites = configurationWrites::await,
+        backup = configBackupStore::record)
     val policyRepository = PolicyRepository(apiClient, configRepository)
     val policyDelayStore = PolicyDelayStore(appContext.getSharedPreferences("policy_delays", Context.MODE_PRIVATE))
     val appPolicyRepository = AppPolicyRepository(configRepository)

@@ -21,7 +21,9 @@ internal class ThemePreferenceStore(
                 ?: AppThemeDefaults.paletteStyle.name,
             colorSpec = prefs.getString("color_spec", AppThemeDefaults.colorSpec.name)
                 ?: AppThemeDefaults.colorSpec.name,
-            pageScale = prefs.getFloat("page_scale", 1.0f)
+            pageScale = prefs.getFloat("page_scale", 1.0f),
+            themeMode = prefs.getString("theme_mode", "system")
+                ?.takeIf { it in setOf("system", "light", "dark") } ?: "system",
         )
     }
 
@@ -30,6 +32,7 @@ internal class ThemePreferenceStore(
     fun setColorStyle(style: String) = prefs.edit { putString("color_style", style) }
     fun setColorSpec(spec: String) = prefs.edit { putString("color_spec", spec) }
     fun setPageScale(scale: Float) = prefs.edit { putFloat("page_scale", scale) }
+    fun setThemeMode(mode: String) = prefs.edit { putString("theme_mode", mode) }
 }
 
 internal data class ThemePreferencesSnapshot(
@@ -38,4 +41,5 @@ internal data class ThemePreferencesSnapshot(
     val colorStyle: String,
     val colorSpec: String,
     val pageScale: Float,
+    val themeMode: String,
 )

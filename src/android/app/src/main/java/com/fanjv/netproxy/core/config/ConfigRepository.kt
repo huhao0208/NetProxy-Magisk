@@ -1,6 +1,8 @@
 package com.fanjv.netproxy.core.config
 
 import com.fanjv.netproxy.core.api.ModuleApiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -10,7 +12,8 @@ import kotlinx.serialization.json.put
 /** 模块与 sing-box 配置的事务读取、校验和写入入口。 */
 internal class ConfigRepository(
     private val client: ModuleApiClient,
-    private val awaitPendingWrites: suspend (String) -> Unit = {}
+    private val awaitPendingWrites: suspend (String) -> Unit = {},
+    private val backup: ((String, String) -> Unit)? = null,
 ) {
     suspend fun listDocuments(): List<ManagedConfigDocument> =
         client.read("/configs")
@@ -23,10 +26,33 @@ internal class ConfigRepository(
         return client.read("/config", mapOf("target" to target))
     }
 
-    suspend fun apply(target: String, content: String, revision: String): String =
-        client.put("/config", buildJsonObject { put("content", content); put("revision", revision) },
-            mapOf("target" to target)).data.jsonObject["revision"]?.jsonPrimitive?.content
+    suspend fun apply(
+        target: String,
+        content: String,
+        revision: String,
+        rememberPrevious: Boolean = true,
+    ): String {
+        val previous = if (rememberPrevious && backup != null) {
+            runCatching {
+                client.read<ConfigSnapshot>("/config", mapOf("target" to target)).content
+            }.getOrNull()
+        } else null
+        val appliedRevision = client.put(
+            "/config",
+            buildJsonObject { put("content", content); put("revision", revision) },
+            mapOf("target" to target),
+        ).data.jsonObject["revision"]?.jsonPrimitive?.content
             ?: error("模块没有返回配置版本")
+        val recordBackup = backup
+        if (rememberPrevious && previous != null && recordBackup != null) {
+            withContext(Dispatchers.IO) { recordBackup(target, previous) }
+        }
+        return appliedRevision
+    }
+
+    /** 恢复历史内容时不把当前内容再写回备份列表，避免失败配置挤掉已有备份。 */
+    suspend fun restore(target: String, content: String, revision: String): String =
+        apply(target, content, revision, rememberPrevious = false)
 
     suspend fun check() {
         client.post("/service/check")

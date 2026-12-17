@@ -64,6 +64,7 @@ import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.Subscriptio
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionsScreen
 import com.fanjv.netproxy.feature.dashboard.presentation.CatalogDashboardScreen
 import com.fanjv.netproxy.feature.dashboard.presentation.CatalogDashboardViewModel
+import com.fanjv.netproxy.feature.dashboard.presentation.SystemDetailsScreen
 import com.fanjv.netproxy.feature.kernel.editor.SingBoxJsonEditScreen
 import com.fanjv.netproxy.feature.kernel.presentation.SingBoxKernelSettingsScreen
 import com.fanjv.netproxy.feature.logs.presentation.LogsScreen
@@ -71,6 +72,7 @@ import com.fanjv.netproxy.feature.inbound.presentation.InboundSettingsScreen
 import com.fanjv.netproxy.feature.settings.presentation.NetworkMatchingScreen
 import com.fanjv.netproxy.feature.routing.presentation.RoutingRulesScreen
 import com.fanjv.netproxy.feature.settings.presentation.SettingsScreen
+import com.fanjv.netproxy.feature.recovery.presentation.RecoveryScreen
 import com.fanjv.netproxy.feature.theme.presentation.ThemeSettingsScreen
 import com.fanjv.netproxy.feature.theme.presentation.ThemeViewModel
 import com.fanjv.netproxy.navigation.AppDestination
@@ -88,6 +90,8 @@ import com.fanjv.netproxy.navigation.Route.PolicyGroupEdit
 import com.fanjv.netproxy.navigation.Route.InboundSettings
 import com.fanjv.netproxy.navigation.Route.NetworkMatching
 import com.fanjv.netproxy.navigation.Route.RoutingRules
+import com.fanjv.netproxy.navigation.Route.Recovery
+import com.fanjv.netproxy.navigation.Route.SystemDetails
 import com.fanjv.netproxy.navigation.Route.SubscriptionDetails
 import com.fanjv.netproxy.navigation.Route.SubscriptionEdit
 import com.fanjv.netproxy.navigation.Route.ThemeSettings
@@ -138,7 +142,11 @@ class MainActivity : ComponentActivity() {
             val density = remember(systemDensity, themeState.pageScale) {
                 Density(systemDensity.density * themeState.pageScale, systemDensity.fontScale)
             }
-            val darkMode = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkMode = when (themeState.themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
 
             SideEffect {
                 WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -151,13 +159,19 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalDensity provides density) {
-                NetProxyTheme(
-                    miuixMonet = themeState.miuixMonet,
-                    keyColor = themeState.keyColor,
-                    paletteStyle = paletteStyle,
-                    colorSpec = colorSpec,
+                com.fanjv.netproxy.core.ui.theme.ProvideAppPalette(
+                    dark = darkMode,
+                    accentArgb = themeState.keyColor,
                 ) {
-                    NetProxyApp(themeViewModel)
+                    NetProxyTheme(
+                        miuixMonet = themeState.miuixMonet,
+                        keyColor = themeState.keyColor,
+                        paletteStyle = paletteStyle,
+                        colorSpec = colorSpec,
+                        isDark = darkMode,
+                    ) {
+                        NetProxyApp(themeViewModel)
+                    }
                 }
             }
         }
@@ -260,6 +274,8 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
                     }
                 }
                 entry<ThemeSettings> { ThemeSettingsScreen(viewModel = themeViewModel) }
+                entry<SystemDetails> { SystemDetailsScreen() }
+                entry<Recovery> { RecoveryScreen() }
                 entry<About> { AboutScreen() }
                 entry<Logs> {
                     ModulePage(R.string.logs, R.string.logs_read_failed, { navigator.pop() }) {
@@ -354,12 +370,19 @@ private fun MainPager(
     val pagerState = rememberPagerState(initialPage = destinations.indexOf(initialDestination),
         pageCount = { destinations.size })
     val mainPagerState = rememberMainPagerState(pagerState)
-    val policyViewModel = if (AppDestination.Nodes in destinations) {
+    val navigator = LocalNavigator.current
+    val mainOnTop = navigator.backStack.lastOrNull() is Main
+    val policyPageIndex = destinations.indexOf(AppDestination.Nodes)
+    val policyActive = mainOnTop && policyPageIndex >= 0 && (
+        mainPagerState.selectedPage == policyPageIndex ||
+            destinations.getOrNull(mainPagerState.selectedPage) == AppDestination.Dashboard
+        )
+    val policyViewModel = if (policyPageIndex >= 0) {
         val viewModel: PolicyViewModel = netProxyViewModel()
-        // Keep the confirmed selection current even when the pager disposes the proxy tab.
-        LifecycleResumeEffect(viewModel) {
-            viewModel.setVisible(true)
-            onPauseOrDispose { viewModel.setVisible(false) }
+        // 首页节点卡与节点页共享选择状态；其他标签页停止订阅事件，减少后台耗电。
+        LifecycleResumeEffect(viewModel, policyActive) {
+            viewModel.setVisible(policyActive)
+            onPauseOrDispose { if (policyActive) viewModel.setVisible(false) }
         }
         viewModel
     } else null
@@ -378,8 +401,6 @@ private fun MainPager(
         )
     }
 
-    val navigator = LocalNavigator.current
-
     MainScreenBackHandler(
         mainState = mainPagerState,
         navigator = navigator,
@@ -387,18 +408,13 @@ private fun MainPager(
 
     val blurBackdrop = com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop()
 
-    Scaffold(
-        bottomBar = {
-            MainBottomBar(
-                mainState = mainPagerState,
-                blurBackdrop = blurBackdrop,
-                items = navItems,
-            )
-        }
-    ) { innerPadding ->
-        val bottomPadding = innerPadding.calculateBottomPadding()
-
-        Box(modifier = Modifier) {
+    CompositionLocalProvider(
+        com.fanjv.netproxy.navigation.LocalSelectMainDestination provides { destination ->
+            val index = destinations.indexOf(destination)
+            if (index >= 0) mainPagerState.animateToPage(index)
+        },
+    ) {
+        com.fanjv.netproxy.core.ui.component.AppBackground(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 modifier = Modifier
                     .fillMaxSize()
@@ -416,29 +432,36 @@ private fun MainPager(
             ) { pageIndex ->
                 when (destinations[pageIndex]) {
                     AppDestination.Dashboard -> CatalogDashboardScreen(
-                        bottomPadding = bottomPadding,
+                        bottomPadding = 0.dp,
+                        isActive = mainOnTop && mainPagerState.selectedPage == pageIndex,
                         onReconnect = onReconnect,
                         viewModel = dashboard,
                     )
 
                     AppDestination.Nodes -> PolicyScreen(
-                        bottomPadding = bottomPadding,
-                        isActive = mainPagerState.selectedPage == pageIndex,
+                        bottomPadding = 0.dp,
+                        isActive = mainOnTop && mainPagerState.selectedPage == pageIndex,
                         viewModel = checkNotNull(policyViewModel),
                     )
 
                     AppDestination.Subscriptions -> SubscriptionsScreen(
-                        bottomPadding = bottomPadding,
-                        isActive = mainPagerState.selectedPage == pageIndex,
+                        bottomPadding = 0.dp,
+                        isActive = mainOnTop && mainPagerState.selectedPage == pageIndex,
                         nodes = catalogNodesViewModel,
                     )
 
                     AppDestination.Settings -> SettingsScreen(
-                        bottomPadding = bottomPadding,
-                        isActive = mainPagerState.selectedPage == pageIndex
+                        bottomPadding = 0.dp,
+                        isActive = mainOnTop && mainPagerState.selectedPage == pageIndex
                     )
                 }
             }
+            MainBottomBar(
+                mainState = mainPagerState,
+                blurBackdrop = blurBackdrop,
+                items = navItems,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+            )
         }
     }
 }

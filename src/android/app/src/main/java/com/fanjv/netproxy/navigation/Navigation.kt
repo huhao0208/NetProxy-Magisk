@@ -71,6 +71,14 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data class JsonEdit(val documentId: String) : Route
 
+    @Parcelize
+    @Serializable
+    data object SystemDetails : Route
+
+    @Parcelize
+    @Serializable
+    data object Recovery : Route
+
 }
 
 /**
@@ -99,3 +107,6 @@ fun rememberNavigator(startRoute: Route): Navigator {
 val LocalNavigator = staticCompositionLocalOf<Navigator> {
     error("LocalNavigator not provided")
 }
+
+/** 主分页之间的跳转入口（例如首页卡片跳到订阅页）。 */
+val LocalSelectMainDestination = staticCompositionLocalOf<((AppDestination) -> Unit)?> { null }
