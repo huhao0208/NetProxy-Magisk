@@ -20,13 +20,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewList
@@ -57,12 +58,9 @@ import com.fanjv.netproxy.core.ui.component.ACard
 import com.fanjv.netproxy.core.ui.component.AEmptyState
 import com.fanjv.netproxy.core.ui.component.AFilterChip
 import com.fanjv.netproxy.core.ui.component.AHint
-import com.fanjv.netproxy.core.ui.component.AListCard
 import com.fanjv.netproxy.core.ui.component.ARoundButton
 import com.fanjv.netproxy.core.ui.component.ASearchField
-import com.fanjv.netproxy.core.ui.component.ASettingRow
 import com.fanjv.netproxy.core.ui.component.ATopBar
-import com.fanjv.netproxy.core.ui.component.AppBottomSheet
 import com.fanjv.netproxy.core.ui.component.AppSnackbarHost
 import com.fanjv.netproxy.core.ui.component.SnackbarNoticeEffect
 import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
@@ -72,6 +70,7 @@ import com.fanjv.netproxy.feature.proxy.data.PolicyGroup
 import com.fanjv.netproxy.feature.proxy.data.PolicyMember
 import com.fanjv.netproxy.navigation.LocalNavigator
 import com.fanjv.netproxy.navigation.Route
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
 private const val FILTER_ALL = "__all__"
@@ -88,6 +87,7 @@ internal fun PolicyScreen(
     val snackbar = rememberAppSnackbarHostState()
     val p = appColors()
     val context = LocalContext.current
+    val gridState = rememberLazyGridState()
     val preferences = remember(context) { context.getSharedPreferences("node_display", Context.MODE_PRIVATE) }
     var listMode by remember {
         mutableStateOf(preferences.getInt("grid_list_mode", 0) == 1)
@@ -97,9 +97,7 @@ internal fun PolicyScreen(
     }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
-    var collapsed by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var testingTag by remember { mutableStateOf<String?>(null) }
-    var showManage by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.operating) {
         if (!state.operating) testingTag = null
@@ -117,7 +115,12 @@ internal fun PolicyScreen(
     val groupTags = remember(groups) { groups.map { it.tag } }
     val activeFilter = filter.takeIf { it == FILTER_ALL || it in groupTags } ?: FILTER_ALL
     val visibleGroups = groups.filter { activeFilter == FILTER_ALL || it.tag == activeFilter }
+    val overviewMode = activeFilter == FILTER_ALL && query.isBlank()
     val canTest = state.live && !state.operating
+
+    LaunchedEffect(activeFilter) {
+        gridState.scrollToItem(0)
+    }
 
     // 缓存各分组的筛选与排序结果，避免节点页高频重组时重复遍历与排序。
     val visibleMembersByGroup = remember(groups, query, activeFilter, sortByDelay) {
@@ -142,6 +145,12 @@ internal fun PolicyScreen(
             group.tag to ordered
         }
     }
+    val shownGroups = if (activeFilter == FILTER_ALL && query.isNotBlank()) {
+        visibleGroups.filter { visibleMembersByGroup[it.tag].orEmpty().isNotEmpty() }
+    } else {
+        visibleGroups
+    }
+    val hasVisibleNodes = shownGroups.any { visibleMembersByGroup[it.tag].orEmpty().isNotEmpty() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -159,14 +168,16 @@ internal fun PolicyScreen(
                         },
                     )
                     ARoundButton(
-                        icon = Icons.Rounded.MoreHoriz,
-                        contentDescription = stringResource(R.string.a_actions_more),
-                        onClick = { showManage = true },
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.a_group_refresh),
+                        onClick = { viewModel.refresh(showProgress = true) },
+                        enabled = !state.operating,
                     )
                 },
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (listMode) 1 else 2),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
@@ -211,35 +222,61 @@ internal fun PolicyScreen(
                     }
                 }
 
-                visibleGroups.forEach { group ->
-                    val selectedTag = state.selectedMember(group)
-                    val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
-                    val isCollapsed = group.tag in collapsed
-                    val visibleItems = visibleMembersByGroup[group.tag].orEmpty()
-                    val testing = testingTag == group.tag
-
-                    item(key = "header:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
-                        GroupHeaderCard(
-                            group = group,
-                            selectedName = selectedName,
-                            testing = testing,
-                            collapsed = isCollapsed,
-                            canTest = canTest && group.items.any { it.runtimeAvailable },
-                            canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
-                            onToggleCollapse = {
-                                collapsed = if (isCollapsed) collapsed - group.tag else collapsed + group.tag
-                            },
-                            onSpeedTest = {
-                                if (canTest && testingTag == null && group.items.any { it.runtimeAvailable }) {
-                                    testingTag = group.tag
-                                    viewModel.delay(group.tag)
-                                }
-                            },
-                            onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
-                        )
+                if (overviewMode) {
+                    visibleGroups.forEach { group ->
+                        val selectedTag = state.selectedMember(group)
+                        val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
+                        val testing = testingTag == group.tag
+                        item(key = "overview:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
+                            GroupHeaderCard(
+                                group = group,
+                                selectedName = selectedName,
+                                testing = testing,
+                                canTest = canTest && group.items.any { it.runtimeAvailable },
+                                canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
+                                overview = true,
+                                onOpen = { filter = group.tag },
+                                onSpeedTest = {
+                                    if (canTest && testingTag == null && group.items.any { it.runtimeAvailable }) {
+                                        testingTag = group.tag
+                                        viewModel.delay(group.tag)
+                                    }
+                                },
+                                onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
+                            )
+                        }
                     }
+                } else {
+                    if (activeFilter == FILTER_ALL && shownGroups.isEmpty()) {
+                        item(key = "nomatch", span = { GridItemSpan(maxLineSpan) }) {
+                            AEmptyState(text = stringResource(R.string.a_no_match))
+                        }
+                    }
+                    shownGroups.forEach { group ->
+                        val selectedTag = state.selectedMember(group)
+                        val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
+                        val visibleItems = visibleMembersByGroup[group.tag].orEmpty()
+                        val testing = testingTag == group.tag
 
-                    if (!isCollapsed) {
+                        item(key = "header:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
+                            GroupHeaderCard(
+                                group = group,
+                                selectedName = selectedName,
+                                testing = testing,
+                                canTest = canTest && group.items.any { it.runtimeAvailable },
+                                canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
+                                overview = false,
+                                onOpen = null,
+                                onSpeedTest = {
+                                    if (canTest && testingTag == null && group.items.any { it.runtimeAvailable }) {
+                                        testingTag = group.tag
+                                        viewModel.delay(group.tag)
+                                    }
+                                },
+                                onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
+                            )
+                        }
+
                         if (group.unavailableProviders.isNotEmpty()) {
                             item(key = "providers:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
                                 AHint(
@@ -277,35 +314,37 @@ internal fun PolicyScreen(
                             }
                         }
                     }
-                }
 
-                item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (sortByDelay) R.string.a_node_sort_latency else R.string.a_node_sort_default
-                            ),
-                            modifier = Modifier.weight(1f),
-                            style = TextStyle(fontSize = 11.sp),
-                            color = p.muted,
-                        )
-                        Text(
-                            text = stringResource(
-                                if (sortByDelay) R.string.a_node_sort_reset else R.string.a_node_sort_action
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    sortByDelay = !sortByDelay
-                                    preferences.edit { putInt("sort", if (sortByDelay) 3 else 0) }
-                                }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
-                            color = p.accent,
-                        )
+                    if (hasVisibleNodes) {
+                        item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (sortByDelay) R.string.a_node_sort_latency else R.string.a_node_sort_default
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(fontSize = 11.sp),
+                                    color = p.muted,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (sortByDelay) R.string.a_node_sort_reset else R.string.a_node_sort_action
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            sortByDelay = !sortByDelay
+                                            preferences.edit { putInt("sort", if (sortByDelay) 3 else 0) }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
+                                    color = p.accent,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -316,26 +355,6 @@ internal fun PolicyScreen(
         )
     }
 
-    AppBottomSheet(
-        show = showManage,
-        title = stringResource(R.string.a_group_manage),
-        onDismissRequest = { showManage = false },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            AListCard {
-                ASettingRow(
-                    icon = Icons.Rounded.Refresh,
-                    title = stringResource(R.string.a_group_refresh),
-                    subtitle = stringResource(R.string.nodes),
-                    divider = false,
-                    onClick = {
-                        showManage = false
-                        viewModel.refresh(showProgress = true)
-                    },
-                )
-            }
-        }
-    }
 }
 
 internal val PolicyMember.displayName: String
@@ -356,10 +375,10 @@ private fun GroupHeaderCard(
     group: PolicyGroup,
     selectedName: String,
     testing: Boolean,
-    collapsed: Boolean,
     canTest: Boolean,
     canEdit: Boolean,
-    onToggleCollapse: () -> Unit,
+    overview: Boolean,
+    onOpen: (() -> Unit)?,
     onSpeedTest: () -> Unit,
     onEdit: () -> Unit,
 ) {
@@ -383,29 +402,47 @@ private fun GroupHeaderCard(
                     color = p.accent,
                 )
             }
-            Column(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggleCollapse),
+            Row(
+                modifier = Modifier.weight(1f).then(
+                    if (onOpen != null) {
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen)
+                    } else {
+                        Modifier
+                    }
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = group.tag,
-                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight(750)),
-                    color = p.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = when {
-                        testing -> stringResource(R.string.a_group_testing, group.items.size)
-                        collapsed -> stringResource(R.string.node_count, group.items.size)
-                        selectedName.isNotBlank() -> stringResource(R.string.a_group_current, selectedName)
-                        else -> stringResource(R.string.node_count, group.items.size)
-                    },
-                    style = TextStyle(fontSize = 10.sp, lineHeight = 13.sp),
-                    color = p.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.tag,
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight(750)),
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = when {
+                            testing -> stringResource(R.string.a_group_testing, group.items.size)
+                            overview -> stringResource(R.string.node_count, group.items.size)
+                            selectedName.isNotBlank() -> stringResource(R.string.a_group_current, selectedName)
+                            else -> stringResource(R.string.node_count, group.items.size)
+                        },
+                        style = TextStyle(fontSize = 10.sp, lineHeight = 13.sp),
+                        color = p.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (onOpen != null) {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = p.muted,
+                    )
+                }
             }
             ARoundButton(
                 icon = if (testing) Icons.Rounded.Refresh else Icons.Rounded.Bolt,

@@ -69,8 +69,6 @@
     <string name="service_stopped">Служба остановлена</string>
     <string name="service_starting">Запуск службы…</string>
     <string name="service_stopping">Остановка службы…</string>
-    <string name="cpu_usage">Процессор</string>
-    <string name="mem_usage">Память</string>
     <string name="collecting_data">Сбор данных…</string>
     <string name="dashboard_lan_ip">Локальный IP</string>
     <string name="dashboard_lan_ip_unavailable">Недоступен</string>
@@ -716,7 +714,6 @@
     <string name="a_expire_at">До %1$s</string>
     <string name="a_protection_on">Защита конфигурации включена</string>
     <string name="a_protection_sub">Перед каждым изменением сохраняется рабочая копия</string>
-    <string name="a_run_details">Сведения о работе</string>
     <string name="a_node_search">Поиск узлов, регионов или протоколов</string>
     <string name="a_filter_all">Все</string>
     <string name="a_filter_auto">Авто</string>
@@ -728,9 +725,6 @@
     <string name="a_node_sort_latency">Сортировка по задержке</string>
     <string name="a_node_sort_action">Сортировать по задержке</string>
     <string name="a_node_sort_reset">Исходный порядок</string>
-    <string name="a_add_group">Добавить группу политик</string>
-    <string name="a_group_manage">Управление группами</string>
-    <string name="a_group_create_sub">Создать группы для подписок</string>
     <string name="a_group_refresh">Обновить</string>
     <string name="a_subscription_current_use">Используется</string>
     <string name="a_subscription_edit">Изменить</string>
@@ -760,16 +754,6 @@
     <string name="a_theme_display">Оформление</string>
     <string name="a_theme_accent">Акцентный цвет</string>
     <string name="a_theme_accent_hint">Акцент используется для основных действий, выбора и ключевых показателей.</string>
-    <string name="a_system_title">Сведения о работе</string>
-    <string name="a_system_resources">Ресурсы в реальном времени</string>
-    <string name="a_system_total">Всего трафика</string>
-    <string name="a_system_lan_ip">LAN IP</string>
-    <string name="a_system_lan_ip_sub">Текущий адрес Wi-Fi</string>
-    <string name="a_system_dl">Всего загружено</string>
-    <string name="a_system_ul">Всего отправлено</string>
-    <string name="a_system_outbound">Текущий исходящий узел</string>
-    <string name="a_system_note_title">Сбор останавливается вне экрана</string>
-    <string name="a_system_note">Обновляется только на видимом экране для экономии батареи.</string>
     <string name="a_logs_title">Журналы и диагностика</string>
     <string name="a_logs_filter_all">Все</string>
     <string name="a_logs_filter_info">Информация</string>
@@ -807,7 +791,6 @@
     <string name="a_about_copy">Копировать</string>
     <string name="a_about_copied">Ссылка на проект скопирована</string>
     <string name="a_unknown">Неизвестно</string>
-    <string name="a_group_create_sub_done">Группы политик созданы</string>
     <string name="a_search_apps">Поиск приложений</string>
     <string name="a_apps_proxied">%1$d приложений используют прокси</string>
     <string name="a_apps_proxied_sub">Отключённые приложения используют исходную сеть.</string>

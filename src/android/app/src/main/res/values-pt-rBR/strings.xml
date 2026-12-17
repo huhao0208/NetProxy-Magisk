@@ -69,8 +69,6 @@
     <string name="service_stopped">O serviço está parado</string>
     <string name="service_starting">Iniciando serviço…</string>
     <string name="service_stopping">Parando serviço…</string>
-    <string name="cpu_usage">CPU</string>
-    <string name="mem_usage">Memória</string>
     <string name="collecting_data">Coletando dados…</string>
     <string name="dashboard_lan_ip">IP local</string>
     <string name="dashboard_lan_ip_unavailable">Indisponível</string>
@@ -714,7 +712,6 @@
     <string name="a_expire_at">Expires %1$s</string>
     <string name="a_protection_on">Config protection enabled</string>
     <string name="a_protection_sub">A usable backup is saved before each change</string>
-    <string name="a_run_details">Runtime details</string>
     <string name="a_node_search">Search nodes, regions or protocols</string>
     <string name="a_filter_all">All</string>
     <string name="a_filter_auto">Auto</string>
@@ -726,9 +723,6 @@
     <string name="a_node_sort_latency">Sorted by latency</string>
     <string name="a_node_sort_action">Sort by latency</string>
     <string name="a_node_sort_reset">Default order</string>
-    <string name="a_add_group">Add policy group</string>
-    <string name="a_group_manage">Manage groups</string>
-    <string name="a_group_create_sub">Create groups for subscriptions</string>
     <string name="a_group_refresh">Refresh</string>
     <string name="a_subscription_current_use">In use</string>
     <string name="a_subscription_edit">Edit</string>
@@ -758,16 +752,6 @@
     <string name="a_theme_display">Appearance</string>
     <string name="a_theme_accent">Accent color</string>
     <string name="a_theme_accent_hint">Accent is used for primary actions, selection and key metrics.</string>
-    <string name="a_system_title">Runtime details</string>
-    <string name="a_system_resources">Live resources</string>
-    <string name="a_system_total">Total traffic</string>
-    <string name="a_system_lan_ip">LAN IP</string>
-    <string name="a_system_lan_ip_sub">Current Wi-Fi address</string>
-    <string name="a_system_dl">Total download</string>
-    <string name="a_system_ul">Total upload</string>
-    <string name="a_system_outbound">Current outbound</string>
-    <string name="a_system_note_title">Sampling stops off-screen</string>
-    <string name="a_system_note">Refreshes only while visible to save background battery.</string>
     <string name="a_logs_title">Logs and diagnostics</string>
     <string name="a_logs_filter_all">All</string>
     <string name="a_logs_filter_info">Info</string>
@@ -805,7 +789,6 @@
     <string name="a_about_copy">Copy</string>
     <string name="a_about_copied">Project link copied</string>
     <string name="a_unknown">Unknown</string>
-    <string name="a_group_create_sub_done">Policy groups created</string>
     <string name="a_search_apps">Search apps</string>
     <string name="a_apps_proxied">%1$d apps use the proxy</string>
     <string name="a_apps_proxied_sub">Apps that are off use the original network.</string>

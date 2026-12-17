@@ -75,8 +75,6 @@
     <string name="service_stopped">服务未开启</string>
     <string name="service_starting">正在启动服务…</string>
     <string name="service_stopping">正在停止服务…</string>
-    <string name="cpu_usage">处理器</string>
-    <string name="mem_usage">内存</string>
     <string name="collecting_data">正在收集数据…</string>
     <string name="dashboard_lan_ip">内网 IP</string>
     <string name="dashboard_lan_ip_unavailable">暂不可用</string>
@@ -746,7 +744,6 @@
     <string name="a_expire_at">到期 %1$s</string>
     <string name="a_protection_on">配置保护已开启</string>
     <string name="a_protection_sub">每次修改前自动保存可用配置</string>
-    <string name="a_run_details">运行详情</string>
     <string name="a_node_search">搜索节点、地区或协议</string>
     <string name="a_filter_all">全部</string>
     <string name="a_filter_auto">自动</string>
@@ -758,9 +755,6 @@
     <string name="a_node_sort_latency">已按延迟从低到高</string>
     <string name="a_node_sort_action">按延迟排序</string>
     <string name="a_node_sort_reset">恢复默认顺序</string>
-    <string name="a_add_group">添加策略组</string>
-    <string name="a_group_manage">策略组管理</string>
-    <string name="a_group_create_sub">为订阅生成策略组</string>
     <string name="a_group_refresh">刷新</string>
     <string name="a_subscription_current_use">当前使用</string>
     <string name="a_subscription_edit">编辑</string>
@@ -790,16 +784,6 @@
     <string name="a_theme_display">显示模式</string>
     <string name="a_theme_accent">强调色</string>
     <string name="a_theme_accent_hint">强调色用于主按钮、选中状态和重点指标。</string>
-    <string name="a_system_title">运行详情</string>
-    <string name="a_system_resources">实时资源</string>
-    <string name="a_system_total">累计流量</string>
-    <string name="a_system_lan_ip">局域网 IP</string>
-    <string name="a_system_lan_ip_sub">当前 Wi-Fi 地址</string>
-    <string name="a_system_dl">累计下载</string>
-    <string name="a_system_ul">累计上传</string>
-    <string name="a_system_outbound">当前出站</string>
-    <string name="a_system_note_title">离开页面后停止每秒采样</string>
-    <string name="a_system_note">只在页面可见时刷新，减少后台电量消耗。</string>
     <string name="a_logs_title">日志与诊断</string>
     <string name="a_logs_filter_all">全部</string>
     <string name="a_logs_filter_info">信息</string>
@@ -837,7 +821,6 @@
     <string name="a_about_copy">复制</string>
     <string name="a_about_copied">项目地址已复制</string>
     <string name="a_unknown">未知</string>
-    <string name="a_group_create_sub_done">已创建策略组</string>
     <string name="a_search_apps">搜索应用</string>
     <string name="a_apps_proxied">%1$d 个应用使用代理</string>
     <string name="a_apps_proxied_sub">未开启的应用直接使用原本网络。</string>
