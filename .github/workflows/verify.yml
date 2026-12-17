@@ -95,6 +95,9 @@ jobs:
         with:
           module-dir: ${{ runner.temp }}/module-fixture
           dry-run: true
+          # 本仓发布使用固定资产名 NetProxy-Magisk.zip；该 action 预检按
+          # {id}-{versionCode}-{version}.zip 计算，这里覆盖为通配以校验元数据本身。
+          asset-pattern: 'netproxy-*.zip'
 
   webui:
     name: 验证 WebUI 与生成产物
