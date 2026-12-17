@@ -13,6 +13,8 @@ hero:
     - theme: brand
       text: 下载模块
       link: /download.html
+      target: _blank
+      rel: noopener
     - theme: alt
       text: 安装说明
       link: /guide/installation
