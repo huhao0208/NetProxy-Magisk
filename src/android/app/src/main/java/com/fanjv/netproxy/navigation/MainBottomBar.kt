@@ -29,13 +29,11 @@ import com.fanjv.netproxy.core.ui.theme.appColors
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
 
 /** A 方案悬浮底部导航：四个主入口，选中项使用强调色胶囊背景。 */
 @Composable
 internal fun MainBottomBar(
     mainState: MainPagerState,
-    blurBackdrop: LayerBackdrop?,
     items: List<NavigationItem>,
     modifier: Modifier = Modifier,
 ) {

@@ -29,7 +29,7 @@ internal class AppContainer(context: Context) {
 
     val serviceRepository = ServiceRepository(apiClient)
     val configBackupStore = ConfigBackupStore(
-        appContext.getSharedPreferences("config_backups", Context.MODE_PRIVATE)
+        java.io.File(appContext.filesDir, "config_backups")
     )
     val nodeRepository = NodeRepository(apiClient)
     val subscriptionRepository = SubscriptionRepository(apiClient)

@@ -63,8 +63,12 @@ internal fun SettingsScreen(
     }
     LaunchedEffect(isActive, available) {
         if (isActive && available) {
-            routingViewModel.refresh(discardDraft = true)
-            inboundViewModel.refresh()
+            if (routing.rules.isEmpty() && !routing.isLoading) {
+                routingViewModel.refresh(discardDraft = false)
+            }
+            if (inbound.backend.isBlank() && !inbound.isLoading) {
+                inboundViewModel.refresh()
+            }
         }
     }
 

@@ -338,8 +338,9 @@ internal fun MainScreen(
     var destination by rememberSaveable { mutableStateOf(AppDestination.Dashboard) }
     val destinations = availability?.let { mainDestinations(it.available) }
     val activeDestination = destinations?.let { destination.availableIn(it) } ?: AppDestination.Dashboard
-    // 仅在主页面位于栈顶且当前停留在仪表盘标签页时订阅 1 秒实时流量与运行时间，避免其他页面空转耗电。
-    val isDashboardActive = navigator.backStack.lastOrNull() is Main && activeDestination == AppDestination.Dashboard
+    val topRoute = navigator.backStack.lastOrNull()
+    // 仅在主页面位于栈顶且停留在仪表盘标签页，或位于运行详情页时订阅 1 秒实时流量与运行时间，避免其他页面空转耗电。
+    val isDashboardActive = (topRoute is Main && activeDestination == AppDestination.Dashboard) || topRoute is SystemDetails
     LaunchedEffect(dashboard, availability) { dashboard.setAvailability(availability) }
     LifecycleResumeEffect(dashboard, isDashboardActive) {
         dashboard.setVisible(isDashboardActive)
@@ -371,11 +372,16 @@ private fun MainPager(
         pageCount = { destinations.size })
     val mainPagerState = rememberMainPagerState(pagerState)
     val navigator = LocalNavigator.current
-    val mainOnTop = navigator.backStack.lastOrNull() is Main
+    val topRoute = navigator.backStack.lastOrNull()
+    val mainOnTop = topRoute is Main
     val policyPageIndex = destinations.indexOf(AppDestination.Nodes)
-    val policyActive = mainOnTop && policyPageIndex >= 0 && (
-        mainPagerState.selectedPage == policyPageIndex ||
-            destinations.getOrNull(mainPagerState.selectedPage) == AppDestination.Dashboard
+    val policyActive = policyPageIndex >= 0 && (
+        topRoute is SystemDetails || (
+            mainOnTop && (
+                mainPagerState.selectedPage == policyPageIndex ||
+                    destinations.getOrNull(mainPagerState.selectedPage) == AppDestination.Dashboard
+                )
+            )
         )
     val policyViewModel = if (policyPageIndex >= 0) {
         val viewModel: PolicyViewModel = netProxyViewModel()
@@ -406,8 +412,6 @@ private fun MainPager(
         navigator = navigator,
     )
 
-    val blurBackdrop = com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop()
-
     CompositionLocalProvider(
         com.fanjv.netproxy.navigation.LocalSelectMainDestination provides { destination ->
             val index = destinations.indexOf(destination)
@@ -416,15 +420,7 @@ private fun MainPager(
     ) {
         com.fanjv.netproxy.core.ui.component.AppBackground(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (blurBackdrop != null) {
-                            Modifier.layerBackdrop(blurBackdrop)
-                        } else {
-                            Modifier
-                        }
-                    ),
+                modifier = Modifier.fillMaxSize(),
                 state = pagerState,
                 key = { destinations[it] },
                 beyondViewportPageCount = 1,
@@ -458,7 +454,6 @@ private fun MainPager(
             }
             MainBottomBar(
                 mainState = mainPagerState,
-                blurBackdrop = blurBackdrop,
                 items = navItems,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
             )

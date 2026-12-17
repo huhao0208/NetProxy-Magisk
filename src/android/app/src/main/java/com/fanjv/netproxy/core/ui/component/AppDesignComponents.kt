@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.theme.AppPalette
 import com.fanjv.netproxy.core.ui.theme.appColors
 import top.yukonga.miuix.kmp.basic.Icon
@@ -156,7 +158,7 @@ fun ATopBar(
         if (onBack != null) {
             ARoundButton(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "返回",
+                contentDescription = stringResource(R.string.back),
                 onClick = onBack,
                 size = 36.dp,
                 iconSize = 18.dp,
@@ -788,13 +790,15 @@ fun ASparkline(
         val max = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
         val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
         val path = Path()
+        var lastY = size.height - 2.dp.toPx()
         values.forEachIndexed { index, value ->
             val x = index * stepX
             val y = size.height - (value.toFloat() / max.toFloat()) * (size.height - 4.dp.toPx()) - 2.dp.toPx()
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            lastY = y
         }
         if (values.size == 1) {
-            path.lineTo(size.width, size.height - 2.dp.toPx())
+            path.lineTo(size.width, lastY)
         }
         drawPath(
             path = path,
@@ -806,7 +810,7 @@ fun ASparkline(
             ),
         )
         if (values.size > 1) {
-            drawCircle(color = color, radius = 2.dp.toPx(), center = Offset(size.width, path.getBounds().bottom))
+            drawCircle(color = color, radius = 2.dp.toPx(), center = Offset(size.width, lastY))
         }
     }
 }

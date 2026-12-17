@@ -55,14 +55,10 @@ internal fun SystemDetailsScreen() {
     val moduleAvailable = LocalModuleAvailability.current?.available == true
     val p = appColors()
 
-    LifecycleResumeEffect(dashboard, policyViewModel, moduleAvailable) {
-        dashboard.setVisible(moduleAvailable)
-        policyViewModel.setVisible(moduleAvailable)
-        dashboard.refresh()
-        onPauseOrDispose {
-            dashboard.setVisible(false)
-            policyViewModel.setVisible(false)
-        }
+    // 订阅生命周期统一由 MainActivity 根据导航栈顶控制，避免退出动画期间与首页相互覆盖。
+    LifecycleResumeEffect(dashboard, moduleAvailable) {
+        if (moduleAvailable) dashboard.refresh()
+        onPauseOrDispose { }
     }
 
     val groups = policyState.snapshot?.groups.orEmpty()

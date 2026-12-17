@@ -131,20 +131,38 @@ internal fun PolicyScreen(
     val subscriptionSuffix = stringResource(R.string.policy_subscription_group_suffix)
     val canTest = state.live && !state.operating
 
-    fun memberMatches(member: PolicyMember): Boolean {
+    // 缓存各分组的筛选与排序结果，避免节点页高频重组时重复遍历与排序。
+    val visibleMembersByGroup = remember(groups, query, filter, sortByDelay) {
         val text = query.trim().lowercase()
-        if (text.isNotEmpty()) {
-            val haystack = "${member.displayName} ${member.tag} ${member.type}".lowercase()
-            if (!haystack.contains(text)) return false
-        }
-        return when (filter) {
-            FILTER_ALL -> true
-            FILTER_AUTO -> member.delay <= 0
-            FILTER_LOW -> member.delay in 1..80
-            else -> {
-                val region = member.displayName.substringBefore(' ').substringBefore('·').trim()
-                region == filter
+        groups.associate { group ->
+            val filtered = group.items.filter { member ->
+                if (text.isNotEmpty()) {
+                    val haystack = "${member.displayName} ${member.tag} ${member.type}".lowercase()
+                    if (!haystack.contains(text)) return@filter false
+                }
+                when (filter) {
+                    FILTER_ALL -> true
+                    FILTER_AUTO -> member.type.equals("urltest", ignoreCase = true) ||
+                        member.type.equals("fallback", ignoreCase = true) ||
+                        member.tag.equals("Auto", ignoreCase = true) ||
+                        member.displayName.contains("auto", ignoreCase = true) ||
+                        member.displayName.contains("自动")
+                    FILTER_LOW -> member.delay in 1..80
+                    else -> {
+                        val region = member.displayName.substringBefore(' ').substringBefore('·').trim()
+                        region == filter
+                    }
+                }
             }
+            val ordered = if (sortByDelay) {
+                filtered.sortedWith(
+                    compareBy(
+                        { if (it.delay > 0) it.delay else Int.MAX_VALUE },
+                        { it.displayName.lowercase() },
+                    )
+                )
+            } else filtered
+            group.tag to ordered
         }
     }
 
@@ -225,16 +243,7 @@ internal fun PolicyScreen(
                     val selectedTag = state.selectedMember(group)
                     val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
                     val isCollapsed = group.tag in collapsed
-                    val visibleItems = group.items.filter(::memberMatches).let { items ->
-                        if (sortByDelay) {
-                            items.sortedWith(
-                                compareBy(
-                                    { if (it.delay > 0) it.delay else Int.MAX_VALUE },
-                                    { it.displayName.lowercase() },
-                                )
-                            )
-                        } else items
-                    }
+                    val visibleItems = visibleMembersByGroup[group.tag].orEmpty()
                     val testing = testingTag == group.tag
 
                     item(key = "header:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
@@ -423,7 +432,7 @@ private fun GroupHeaderCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = group.tag.take(1).ifBlank { "节" },
+                    text = group.tag.take(1).ifBlank { "#" },
                     style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight(800)),
                     color = p.accent,
                 )

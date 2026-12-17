@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -82,9 +83,15 @@ internal fun RecoveryScreen(viewModel: RecoveryViewModel = netProxyViewModel()) 
     fun formatTime(millis: Long): String =
         formatter.format(Instant.ofEpochMilli(millis).atZone(zone))
 
-    LifecycleResumeEffect(viewModel) {
+    LifecycleResumeEffect(viewModel, dashboard) {
         viewModel.refresh()
+        dashboard.refresh()
         onPauseOrDispose { }
+    }
+    LaunchedEffect(state.noticeId) {
+        if (state.noticeId > 0 && !state.noticeIsError) {
+            dashboard.refresh()
+        }
     }
 
     SnackbarNoticeEffect(

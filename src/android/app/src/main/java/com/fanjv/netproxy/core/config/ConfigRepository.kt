@@ -1,6 +1,7 @@
 package com.fanjv.netproxy.core.config
 
 import com.fanjv.netproxy.core.api.ModuleApiClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -33,9 +34,13 @@ internal class ConfigRepository(
         rememberPrevious: Boolean = true,
     ): String {
         val previous = if (rememberPrevious && backup != null) {
-            runCatching {
+            try {
                 client.read<ConfigSnapshot>("/config", mapOf("target" to target)).content
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         } else null
         val appliedRevision = client.put(
             "/config",

@@ -2,6 +2,7 @@ package com.fanjv.netproxy.core.ui.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -26,13 +27,15 @@ internal fun NetProxyTheme(
     isDark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val controller = MiuixThemeController(
-        if (miuixMonet) ColorSchemeMode.MonetSystem else ColorSchemeMode.System,
-        keyColor = Color(if (keyColor == 0) AppThemeDefaults.keyColor else keyColor),
-        isDark = isDark,
-        paletteStyle = paletteStyle,
-        colorSpec = colorSpec,
-    )
+    val controller = remember(miuixMonet, keyColor, isDark, paletteStyle, colorSpec) {
+        MiuixThemeController(
+            if (miuixMonet) ColorSchemeMode.MonetSystem else ColorSchemeMode.System,
+            keyColor = Color(if (keyColor == 0) AppThemeDefaults.keyColor else keyColor),
+            isDark = isDark,
+            paletteStyle = paletteStyle,
+            colorSpec = colorSpec,
+        )
+    }
 
     MiuixTheme(controller = controller, content = content)
 }

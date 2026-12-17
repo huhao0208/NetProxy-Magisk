@@ -242,6 +242,12 @@ internal fun CatalogDashboardScreen(
                 }
 
                 item(key = "speed") {
+                    val uploadSamples = remember(state.trafficSamples) {
+                        state.trafficSamples.map { it.uploadBytesPerSecond }
+                    }
+                    val downloadSamples = remember(state.trafficSamples) {
+                        state.trafficSamples.map { it.downloadBytesPerSecond }
+                    }
                     ACard {
                         Column {
                             ASectionTitle(
@@ -265,7 +271,7 @@ internal fun CatalogDashboardScreen(
                                         formatBytes(state.uploadTotal),
                                     ),
                                     bytesPerSecond = if (running) state.uploadBytesPerSecond else 0L,
-                                    samples = state.trafficSamples.map { it.uploadBytesPerSecond },
+                                    samples = uploadSamples,
                                     color = Color(0xFF7B8DF2),
                                 )
                                 SpeedBox(
@@ -276,7 +282,7 @@ internal fun CatalogDashboardScreen(
                                         formatBytes(state.downloadTotal),
                                     ),
                                     bytesPerSecond = if (running) state.downloadBytesPerSecond else 0L,
-                                    samples = state.trafficSamples.map { it.downloadBytesPerSecond },
+                                    samples = downloadSamples,
                                     color = Color(0xFF4F8CFF),
                                 )
                             }
