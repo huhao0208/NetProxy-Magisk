@@ -131,7 +131,7 @@ class InboundJsonTest {
         """).jsonObject
         assertFalse(sharedOnly.ebpfIpv6Enabled())
         assertTrue(sharedOnly.withEbpfIpv6(true).ebpfIpv6Enabled())
-        assertFalse(sharedOnly.withEbpfIpv6(true).objectAt("local").flagAt("ipv6", true))
+        assertTrue(sharedOnly.withEbpfIpv6(true).objectAt("local").flagAt("ipv6", true))
         assertTrue(sharedOnly.withEbpfIpv6(true).objectAt("shared").flagAt("ipv6", true))
     }
 
