@@ -27,6 +27,7 @@ internal data class InboundUiState(
     val snapshot: InboundSnapshot? = null,
     val choices: InboundChoices = InboundChoices(emptyList(), emptyList()),
     val choicesError: Boolean = false,
+    val ebpfSupported: Boolean? = null,
     val isLoading: Boolean = false,
     val applyingField: String? = null,
     val requiresReload: Boolean = false,
@@ -79,8 +80,21 @@ internal class InboundViewModel(
                     if (error is CancellationException) throw error
                     null
                 }
+                val knownEbpfSupport = state.value.ebpfSupported
+                val ebpfSupported = if (knownEbpfSupport != null) {
+                    knownEbpfSupport
+                } else {
+                    try {
+                        repository.ebpfSupported()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
                 mutableState.update {
                     it.copy(snapshot = snapshot, choices = choices ?: it.choices, choicesError = choices == null,
+                        ebpfSupported = ebpfSupported ?: it.ebpfSupported,
                         requiresReload = false, isLoading = false, failedDraft = null)
                 }
             } catch (error: Exception) {
@@ -96,6 +110,7 @@ internal class InboundViewModel(
     fun requestBackend(backend: String) {
         if (!state.value.editable || state.value.isSaving) return
         require(backend in setOf("ebpf", "tun"))
+        if (backend == "ebpf" && state.value.ebpfSupported == false) return
         mutate("backend", write = {
             applyPending()
             val status = repository.status()

@@ -64,6 +64,11 @@ private data class FieldEdit(
     val values: List<String> = emptyList()
 )
 
+internal fun inboundBackendChoices(current: String, ebpfSupported: Boolean?): List<String> = buildList {
+    if (ebpfSupported != false || current == "ebpf") add("ebpf")
+    add("tun")
+}
+
 @Composable
 internal fun InboundSettingsScreen(
     onBack: () -> Unit,
@@ -169,12 +174,15 @@ internal fun InboundSettingsScreen(
                 if (state.snapshot != null) {
                     groupedCardSection("general", { stringResource(R.string.inbound_general) }, (listOf(
                         CardItem("backend") {
+                            val backendChoices = inboundBackendChoices(state.backend, state.ebpfSupported)
                             OverlayDropdownPreference(
                                 title = stringResource(R.string.inbound_backend),
-                                items = listOf("eBPF", "TUN"),
-                                selectedIndex = if (state.backend == "tun") 1 else 0,
-                                enabled = enabled,
-                                onSelectedIndexChange = { viewModel.requestBackend(if (it == 1) "tun" else "ebpf") }
+                                items = backendChoices.map { if (it == "ebpf") "eBPF" else "TUN" },
+                                selectedIndex = backendChoices.indexOf(state.backend).coerceAtLeast(0),
+                                enabled = enabled && backendChoices.size > 1,
+                                onSelectedIndexChange = { index ->
+                                    backendChoices.getOrNull(index)?.let(viewModel::requestBackend)
+                                }
                             )
                         },
                         CardItem("root_policy") {

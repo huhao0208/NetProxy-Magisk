@@ -422,6 +422,31 @@ class InboundViewModelTest {
         assertEquals(listOf("/diagnostics/ebpf"), calls.map { it.path })
     }
 
+    @Test fun loadDetectsUnsupportedEbpfAndBlocksSwitchingToIt() = runBlocking {
+        backend = "tun"
+        diagnosticFailure = "当前内核缺少必要的 eBPF 能力"
+        val vm = viewModel(this)
+        vm.refresh()
+        vm.loaded()
+        assertEquals(false, vm.state.value.ebpfSupported)
+        calls.clear()
+        vm.requestBackend("ebpf")
+        vm.idle()
+        assertEquals("tun", vm.state.value.backend)
+        assertTrue(calls.none { it.path == "/config" && it.method == "PUT" })
+    }
+
+    @Test fun loadKeepsEbpfAvailableWhenCapabilityPreflightPasses() = runBlocking {
+        backend = "tun"
+        val vm = viewModel(this)
+        vm.refresh()
+        vm.loaded()
+        assertEquals(true, vm.state.value.ebpfSupported)
+        vm.requestBackend("ebpf")
+        vm.idle()
+        assertEquals("ebpf", vm.state.value.backend)
+    }
+
     @Test fun initialLoadPublishesTheFormAndChoicesTogether() = runBlocking {
         choicesGate = CountDownLatch(1)
         val vm = viewModel(this)

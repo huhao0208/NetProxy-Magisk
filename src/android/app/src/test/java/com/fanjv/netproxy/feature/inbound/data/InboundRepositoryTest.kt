@@ -80,6 +80,32 @@ class InboundRepositoryTest {
         assertEquals(0, writes)
     }
 
+    @Test fun ebpfSupportProbeDistinguishesSupportedUnsupportedAndUnknown() = runBlocking {
+        val supported = repository { args ->
+            assertEquals("/diagnostics/ebpf", args.path)
+            output("""{"content":"结论: eBPF 能力预检通过"}""")
+        }
+        assertEquals(true, supported.ebpfSupported())
+
+        val unsupported = repository {
+            throw ModuleApiException(
+                "ebpf.unsupported",
+                "unsupported",
+                JsonObject(mapOf("content" to JsonPrimitive("结论: 当前内核缺少必要的 eBPF 能力"))),
+            )
+        }
+        assertEquals(false, unsupported.ebpfSupported())
+
+        val invalid = repository { throw ModuleApiException("ebpf.status_invalid", "invalid") }
+        assertEquals(false, invalid.ebpfSupported())
+
+        val failed = repository { throw ModuleApiException("ebpf.status_failed", "failed") }
+        assertEquals(false, failed.ebpfSupported())
+
+        val unknown = repository { throw ModuleApiException("network.unavailable", "unknown") }
+        assertNull(unknown.ebpfSupported())
+    }
+
     @Test fun confirmedSwitchUsesPartitionRevisionAndWriteTransaction() = runBlocking {
         var applied = false
         val repo = repository { args ->

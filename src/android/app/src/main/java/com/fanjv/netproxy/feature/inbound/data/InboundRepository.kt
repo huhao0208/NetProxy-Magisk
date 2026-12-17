@@ -91,4 +91,15 @@ internal class InboundRepository(
     suspend fun status() = service.status()
     suspend fun restart() = service.action("restart")
     suspend fun diagnose() = config.ebpfStatus()
+
+    /** null 表示未能确认能力（例如模块暂时不可达），只在明确不支持时返回 false。 */
+    suspend fun ebpfSupported(): Boolean? = try {
+        config.ebpfStatus()
+        true
+    } catch (error: ModuleApiException) {
+        when (error.resultCode) {
+            "ebpf.unsupported", "ebpf.status_invalid", "ebpf.status_failed" -> false
+            else -> null
+        }
+    }
 }
