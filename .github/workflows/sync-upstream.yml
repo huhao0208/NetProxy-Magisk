@@ -1,0 +1,336 @@
+name: 每周同步上游代码
+
+# 每周检查 Fanju6/NetProxy-Magisk 的 main：
+# - 无新提交：结束
+# - 可无冲突合并且通过分支契约校验：创建同步 PR
+# - 存在冲突或校验失败：创建/更新 Issue，不修改 main
+on:
+  schedule:
+    - cron: '0 17 * * 0'   # 每周一 01:00 北京时间（= 周日 17:00 UTC）
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只检查并输出报告，不创建 Issue 或 Pull Request'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: Fanju6/NetProxy-Magisk
+  UPSTREAM_URL: https://github.com/Fanju6/NetProxy-Magisk.git
+
+jobs:
+  prepare:
+    name: 检查上游与合并结果
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      status: ${{ steps.inspect.outputs.status }}
+      upstream_sha: ${{ steps.inspect.outputs.upstream_sha }}
+      upstream_short: ${{ steps.inspect.outputs.upstream_short }}
+      upstream_count: ${{ steps.inspect.outputs.upstream_count }}
+    steps:
+      - name: 拉取分叉仓库
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 检查上游提交与合并冲突
+        id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          base_sha="$(git rev-parse HEAD)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_URL" main
+          upstream_sha="$(git rev-parse FETCH_HEAD)"
+          upstream_short="${upstream_sha:0:7}"
+          upstream_count="$(git rev-list --count HEAD.."$upstream_sha")"
+
+          write_outputs() {
+            {
+              echo "status=$1"
+              echo "upstream_sha=$upstream_sha"
+              echo "upstream_short=$upstream_short"
+              echo "upstream_count=$upstream_count"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+            write_outputs up_to_date
+            echo "已包含上游 main（$upstream_short），无新增提交。"
+            exit 0
+          fi
+
+          meta_dir="$RUNNER_TEMP/upstream-sync-meta"
+          rm -rf "$meta_dir"
+          mkdir -p "$meta_dir"
+          git log --reverse \
+            --format="- [%h](https://github.com/${UPSTREAM_REPO}/commit/%H) %s" \
+            HEAD.."$upstream_sha" > "$meta_dir/commits-all.md"
+          sed -n '1,40p' "$meta_dir/commits-all.md" > "$meta_dir/commits.md"
+          if [ "$upstream_count" -gt 40 ]; then
+            printf -- '- 其余 %s 条提交请查看[上游提交记录](https://github.com/%s/commits/main)\n' \
+              "$((upstream_count - 40))" "$UPSTREAM_REPO" >> "$meta_dir/commits.md"
+          fi
+
+          if git merge --no-commit --no-ff "$upstream_sha" > "$meta_dir/merge.log" 2>&1; then
+            : > "$meta_dir/validation.log"
+            failed=0
+
+            if [ -e src/native/netproxy/internal/telemetry ]; then
+              echo "FAIL: 上游重新引入了 internal/telemetry" >> "$meta_dir/validation.log"
+              failed=1
+            fi
+            if grep -R -Eqi 'posthog' \
+              src/native/netproxy src/module .github/actions/build-module/action.yml 2>/dev/null; then
+              echo "FAIL: 检测到 PostHog 依赖或注入" >> "$meta_dir/validation.log"
+              failed=1
+            fi
+            if grep -Eq 'NetProxy-Releases|publish-kernelsu|DIST_REPO_TOKEN|TG_BOT_TOKEN' \
+              .github/actions/build-module/action.yml 2>/dev/null; then
+              echo "FAIL: 构建脚本重新引入了上游 APK 回退或外部发布目标" >> "$meta_dir/validation.log"
+              failed=1
+            fi
+
+            cert_path="src/android/platform/src/main/java/com/fanjv/netproxy/platform/Main.java"
+            main_cert="$(git show "${base_sha}:${cert_path}" 2>/dev/null |
+              grep -F 'MANAGER_CERTIFICATE_SHA256' || true)"
+            merged_cert="$(grep -F 'MANAGER_CERTIFICATE_SHA256' "$cert_path" 2>/dev/null || true)"
+            if [ -z "$main_cert" ] || [ "$main_cert" != "$merged_cert" ]; then
+              echo "FAIL: Main.java 的管理端证书指纹发生变化" >> "$meta_dir/validation.log"
+              failed=1
+            fi
+
+            if ! sh tests/module_packaging_test.sh >> "$meta_dir/validation.log" 2>&1; then
+              echo "FAIL: 模块打包与隐私契约测试失败" >> "$meta_dir/validation.log"
+              failed=1
+            fi
+
+            if [ "$failed" -ne 0 ]; then
+              write_outputs validation_failed
+              echo "合并可自动完成，但分支契约校验未通过。"
+            else
+              write_outputs clean
+              echo "合并无冲突且分支契约校验通过，可创建同步 PR。"
+            fi
+          else
+            git diff --name-only --diff-filter=U | sort > "$meta_dir/conflicts.txt"
+            git merge --abort || true
+            write_outputs conflicts
+            echo "发现合并冲突，等待人工处理。"
+          fi
+
+      - name: 保存同步报告
+        if: steps.inspect.outputs.status != 'up_to_date' && steps.inspect.outputs.status != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-sync-meta
+          path: ${{ runner.temp }}/upstream-sync-meta
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  sync:
+    name: 创建同步 PR 或问题单
+    needs: prepare
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.status != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SYNC_STATUS: ${{ needs.prepare.outputs.status }}
+      UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream_sha }}
+      UPSTREAM_SHORT: ${{ needs.prepare.outputs.upstream_short }}
+      UPSTREAM_COUNT: ${{ needs.prepare.outputs.upstream_count }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: 拉取分叉仓库
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 下载同步报告
+        if: needs.prepare.outputs.status != 'up_to_date'
+        uses: actions/download-artifact@v8
+        with:
+          name: upstream-sync-meta
+          path: sync-meta
+
+      - name: 处理同步结果
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          dry_run="${DRY_RUN:-false}"
+          issue_title="上游同步受阻：需要手动处理"
+          issue_search="上游同步受阻 in:title"
+          upstream_url="https://github.com/${UPSTREAM_REPO}"
+          sync_issue="$(gh issue list --state open --search "$issue_search" \
+            --limit 1 --json number --jq '.[0].number // empty')"
+
+          if [ "$SYNC_STATUS" = "up_to_date" ]; then
+            echo "上游 main 无待同步提交。"
+            if [ "$dry_run" != "true" ] && [ -n "$sync_issue" ]; then
+              gh issue close "$sync_issue" \
+                --comment "已检测到上游 main 无待同步提交，自动关闭本 Issue。"
+            fi
+            exit 0
+          fi
+
+          if [ "$SYNC_STATUS" != "clean" ]; then
+            body="$RUNNER_TEMP/upstream-sync-blocker.md"
+            main_sha="$(git rev-parse HEAD)"
+            main_short="$(git rev-parse --short HEAD)"
+            {
+              echo "自动检查上游 [\`${UPSTREAM_REPO}\`](${upstream_url}) 的 \`main\` 时未创建同步 PR，\`main\` 未被修改。"
+              echo
+              if [ "$SYNC_STATUS" = "conflicts" ]; then
+                echo "- 结果：存在合并冲突"
+              else
+                echo "- 结果：分支契约校验失败"
+              fi
+              echo "- 上游提交：[\`${UPSTREAM_SHORT}\`](${upstream_url}/commit/${UPSTREAM_SHA})"
+              echo "- 待同步提交：${UPSTREAM_COUNT} 个"
+              echo "- 当前 main：[\`${main_short}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${main_sha})"
+              echo
+              if [ "$SYNC_STATUS" = "conflicts" ]; then
+                echo "### 冲突文件"
+                echo
+                if [ -s sync-meta/conflicts.txt ]; then
+                  while IFS= read -r file; do
+                    printf -- '- `%s`\n' "$file"
+                  done < sync-meta/conflicts.txt
+                else
+                  echo "- 未读取到冲突文件列表，请查看 Actions 日志。"
+                fi
+              else
+                echo "### 校验日志"
+                echo
+                echo '```text'
+                tail -n 100 sync-meta/validation.log 2>/dev/null || true
+                echo '```'
+              fi
+              echo
+              echo "### 手动处理"
+              echo
+              echo '```sh'
+              echo 'git fetch upstream main'
+              echo 'git merge upstream/main'
+              echo '# 解决冲突并保留遥测移除、证书指纹及禁止回退上游 APK 的约束'
+              echo 'git push origin main'
+              echo '```'
+              echo
+              echo "处理完成后可关闭本 Issue；下次定时检查会确认是否已同步。"
+              echo
+              echo "### 上游提交"
+              echo
+              cat sync-meta/commits.md 2>/dev/null || true
+            } > "$body"
+            cat "$body" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$dry_run" = "true" ]; then
+              echo "dry_run=true，未创建或更新 Issue。"
+              exit 0
+            fi
+            if [ -n "$sync_issue" ]; then
+              gh issue edit "$sync_issue" --title "$issue_title" --body-file "$body"
+            else
+              gh issue create --title "$issue_title" --body-file "$body"
+            fi
+            echo "::error::上游同步未完成，已记录到 Issue。"
+            exit 1
+          fi
+
+          git fetch --no-tags "$UPSTREAM_URL" main
+          actual_upstream="$(git rev-parse FETCH_HEAD)"
+          if [ "$actual_upstream" != "$UPSTREAM_SHA" ]; then
+            echo "上游在检查期间推进到 ${actual_upstream:0:7}，跳过本次同步，等待下次运行。"
+            exit 0
+          fi
+
+          branch="sync/upstream-${UPSTREAM_SHORT}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            existing_pr="$(gh pr list --state open --head "$branch" \
+              --json number --jq '.[0].number // empty')"
+            if [ -n "$existing_pr" ]; then
+              echo "同步分支已存在开启的 PR #${existing_pr}，跳过重复创建。"
+              exit 0
+            fi
+            branch="${branch}-${GITHUB_RUN_ID}"
+          fi
+
+          pr_body="$RUNNER_TEMP/upstream-sync-pr.md"
+          {
+            echo "由每周上游同步工作流自动创建，**不会直接修改 main**。"
+            echo
+            echo "- 上游仓库：[\`${UPSTREAM_REPO}\`](${upstream_url})"
+            echo "- 上游提交：[\`${UPSTREAM_SHORT}\`](${upstream_url}/commit/${UPSTREAM_SHA})"
+            echo "- 待同步提交：${UPSTREAM_COUNT} 个"
+            echo "- 同步分支：\`${branch}\`"
+            echo
+            echo "### 合并前确认"
+            echo "- [ ] 遥测与 PostHog 仍保持移除"
+            echo "- [ ] \`Main.java\` 的证书指纹仍为本分支签名证书"
+            echo "- [ ] CI 与打包脚本没有回退拉取上游 APK"
+            echo "- [ ] 内核、默认配置与打包规则兼容"
+            echo "- [ ] 检查下方上游提交说明"
+            echo
+            echo "本 PR 合并后，\`main\` 的 CI 会自动重新构建模块与管理端 APK。"
+            echo
+            echo "### 自动校验"
+            echo
+            echo '```text'
+            tail -n 40 sync-meta/validation.log 2>/dev/null || true
+            echo '```'
+            echo
+            echo "### 上游提交"
+            echo
+            cat sync-meta/commits.md 2>/dev/null || true
+          } > "$pr_body"
+          cat "$pr_body" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$dry_run" = "true" ]; then
+            echo "dry_run=true，未创建分支或 Pull Request。"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          if ! git merge --no-ff --no-edit \
+            -m "chore(upstream): 同步上游 main（${UPSTREAM_SHORT}）" "$UPSTREAM_SHA"; then
+            git merge --abort || true
+            echo "::error::创建同步分支时发生合并冲突。"
+            exit 1
+          fi
+          git push -u origin "$branch"
+          pr_url="$(gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore(upstream): 同步上游 main（${UPSTREAM_SHORT}）" \
+            --body-file "$pr_body")"
+          echo "已创建同步 PR：${pr_url}"
+          {
+            echo "### 上游同步 PR"
+            echo
+            echo "$pr_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$sync_issue" ]; then
+            gh issue close "$sync_issue" \
+              --comment "上游 main 已可无冲突合并，请审查 PR：${pr_url}。"
+          fi

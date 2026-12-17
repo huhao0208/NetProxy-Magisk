@@ -116,6 +116,14 @@ CI 构建工作流强制要求配置本分支专属的 `ANDROID_KEYSTORE_BASE64`
 
 ## 与上游同步
 
+仓库每周一 01:00（北京时间）运行 `.github/workflows/sync-upstream.yml` 检查上游 `Fanju6/NetProxy-Magisk` 的 `main`：
+
+- 已包含上游最新提交时不产生变更。
+- 可无冲突合并且通过分支契约校验时，自动创建 `sync/upstream-<短 SHA>` PR，不直接修改 `main`；PR 审阅合并后由 CI 重新构建和发布。
+- 存在合并冲突或遥测、证书指纹、打包契约校验失败时，只创建或更新 GitHub Issue，不回退分支定制。
+
+需要立即检查时，可在 Actions 中手动运行该工作流，或使用 `dry_run` 只生成报告。人工合并：
+
 ```sh
 git fetch upstream
 git merge upstream/main
