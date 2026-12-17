@@ -10,8 +10,10 @@ on:
       - 'src/android/**'
       - 'src/webui/**'
       - 'tests/**'
+      - 'docs/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/build-module.yml'
+      - '.github/workflows/docs.yml'
       - '.github/workflows/release.yml'
       - '.github/workflows/update-resources.yml'
       - '.github/workflows/verify.yml'
@@ -66,6 +68,7 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     with:
       verify-android: ${{ needs.changes.outputs.android == 'true' }}
+      reuse-android: ${{ needs.changes.outputs.android != 'true' }}
 
   publish:
     name: 发布已验证的开发包
@@ -153,18 +156,36 @@ jobs:
             fi
           } > "$notes_file"
 
-          # 删除已有的滚动发布与旧 nightly，保留最新一份可下载产物
-          gh release delete fork-latest --cleanup-tag -y || true
+          # 清理历史遗留的 nightly（只保留最新一份可下载产物）
           gh release delete nightly --cleanup-tag -y || true
 
-          # 等待 API 状态同步
-          sleep 2
+          if gh release view fork-latest >/dev/null 2>&1; then
+            # 原地更新滚动发布，避免删建期间 update.json 与下载链接短暂 404
+            gh release view fork-latest --json assets --jq '.assets[].name' |
+              while IFS= read -r asset; do
+                case "$asset" in
+                  NetProxy_v*.zip)
+                    if [ "$asset" != "$MODULE_NAME" ]; then
+                      gh release delete-asset fork-latest "$asset" -y
+                    fi
+                    ;;
+                esac
+              done
 
-          # 创建最新发布并上传资产
-          gh release create fork-latest \
-            --target "$GITHUB_SHA" \
-            --latest \
-            --title "最新自动构建" \
-            --notes-file "$notes_file" \
-            "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk update.json
+            # 先替换二进制，再替换 update.json，避免清单指向尚未就绪的包
+            gh release upload fork-latest NetProxy-Magisk.zip NetProxy.apk --clobber
+            gh release upload fork-latest "$MODULE_NAME" update.json --clobber
+            gh release edit fork-latest \
+              --title "最新自动构建" \
+              --notes-file "$notes_file" \
+              --latest \
+              --target "$GITHUB_SHA"
+          else
+            gh release create fork-latest \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "最新自动构建" \
+              --notes-file "$notes_file" \
+              "$MODULE_NAME" NetProxy-Magisk.zip NetProxy.apk update.json
+          fi
 

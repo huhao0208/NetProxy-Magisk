@@ -47,6 +47,8 @@ runs:
 
     - name: 配置 Gradle 缓存
       uses: gradle/actions/setup-gradle@v5
+      with:
+        cache-read-only: ${{ github.event_name == 'pull_request' }}
 
     - name: 确认 Android SDK 组件
       shell: bash

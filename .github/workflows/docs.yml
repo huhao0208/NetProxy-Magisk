@@ -2,11 +2,6 @@
 name: 部署文档站到 Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - '.github/workflows/docs.yml'
   workflow_run:
     workflows: ['持续集成（构建与开发包）']
     types: [completed]
@@ -32,6 +27,7 @@ jobs:
       - name: 拉取代码
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
           sparse-checkout: docs
 
@@ -79,6 +75,7 @@ jobs:
 
   deploy:
     name: 部署
+    timeout-minutes: 5
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

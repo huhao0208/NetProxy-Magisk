@@ -7,6 +7,10 @@ on:
         description: 是否同时执行 Android 单元测试与 Lint
         type: boolean
         default: false
+      reuse-android:
+        description: Android 未变更时尝试复用上一版已签名管理器
+        type: boolean
+        default: false
     secrets:
       ANDROID_KEYSTORE_BASE64:
         required: false
@@ -73,7 +77,40 @@ jobs:
             .github/actions/verify-android
             .github/scripts
 
+      - name: 尝试复用上一版已签名管理器
+        id: reuse
+        if: inputs.reuse-android
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          reuse_dir="$RUNNER_TEMP/reused-manager"
+          rm -rf "$reuse_dir"
+          mkdir -p "$reuse_dir/out"
+          if gh release download fork-latest \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern NetProxy-Magisk.zip \
+              --dir "$reuse_dir" >/dev/null 2>&1; then
+            seven_zip=7z
+            if ! command -v "$seven_zip" >/dev/null 2>&1; then
+              seven_zip=7zz
+            fi
+            if "$seven_zip" x "$reuse_dir/NetProxy-Magisk.zip" \
+                NetProxy.apk bin/android-platform.dex \
+                -o"$reuse_dir/out" -y >/dev/null 2>&1 &&
+               test -s "$reuse_dir/out/NetProxy.apk" &&
+               test -s "$reuse_dir/out/bin/android-platform.dex"; then
+              install -D -m 0644 "$reuse_dir/out/NetProxy.apk" src/module/NetProxy.apk
+              install -D -m 0644 "$reuse_dir/out/bin/android-platform.dex" src/android/platform/build/dex/classes.dex
+              echo "reused=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "reused=false" >> "$GITHUB_OUTPUT"
+
       - name: 校验管理器签名密钥配置
+        if: steps.reuse.outputs.reused != 'true'
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -90,6 +127,7 @@ jobs:
           done
 
       - name: 构建并签名管理器，按需执行验证
+        if: steps.reuse.outputs.reused != 'true'
         uses: ./.github/actions/verify-android
         with:
           build-manager: 'true'

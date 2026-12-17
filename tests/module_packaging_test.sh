@@ -154,6 +154,10 @@ assert_contains "$CI_WORKFLOW" 'NetProxy-Magisk.zip'
 assert_contains "$CI_WORKFLOW" 'NetProxy.apk'
 assert_contains "$CI_WORKFLOW" 'update.json'
 assert_contains "$CI_WORKFLOW" 'gh release create fork-latest'
+assert_contains "$CI_WORKFLOW" 'gh release upload fork-latest NetProxy-Magisk.zip NetProxy.apk --clobber'
+assert_contains "$CI_WORKFLOW" 'gh release upload fork-latest "$MODULE_NAME" update.json --clobber'
+assert_contains "$CI_WORKFLOW" 'gh release edit fork-latest'
+assert_contains "$CI_WORKFLOW" "reuse-android: \${{ needs.changes.outputs.android != 'true' }}"
 assert_contains "$CI_WORKFLOW" 'releases/download/fork-latest/${MODULE_NAME}'
 assert_contains "$CI_WORKFLOW" 'NetProxy-Magisk.zip NetProxy.apk update.json'
 assert_contains "$ROOT/src/module/module.prop" 'updateJson=https://github.com/huhao0208/NetProxy-Magisk/releases/latest/download/update.json'
@@ -173,6 +177,8 @@ for workflow in "$CI_WORKFLOW" "$RELEASE_WORKFLOW"; do
 done
 assert_contains "$SHARED_WORKFLOW" "build-manager: 'true'"
 assert_contains "$SHARED_WORKFLOW" 'verify: ${{ inputs.verify-android }}'
+assert_contains "$SHARED_WORKFLOW" 'if: inputs.reuse-android'
+assert_contains "$SHARED_WORKFLOW" 'reused=true'
 assert_contains "$SHARED_WORKFLOW" 'overwrite: true'
 
 TEMP="$(mktemp -d)"
