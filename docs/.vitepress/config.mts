@@ -50,23 +50,7 @@ export default defineConfig({
           {
             text: '项目',
             items: [
-              { text: '设备统计', link: '/statistics' },
               { text: '设计理念', link: '/guide/philosophy' }
-            ]
-          },
-          {
-            text: '奶屁伙伴',
-            items: [
-              { text: '伙伴介绍', link: '/mascot/' },
-              { text: '表情包', link: '/mascot/stickers' },
-              { text: '股东名册', link: '/mascot/supporters' }
-            ]
-          },
-          {
-            text: '互动工具',
-            items: [
-              { text: '莫奈调色器', link: '/tools/monet' },
-              { text: '祈愿模拟器', link: '/tools/gacha' }
             ]
           }
         ]
@@ -74,19 +58,6 @@ export default defineConfig({
     ],
 
     sidebar: {
-      '/mascot/': [
-        {
-          text: '奶屁伙伴',
-          items: [
-            { text: '两位伙伴与工坊故事', link: '/mascot/' },
-            { text: '奶屁龙', link: '/mascot/dragon' },
-            { text: '奶屁娘', link: '/mascot/niang' },
-            { text: '表情包', link: '/mascot/stickers' },
-            { text: '股东名册', link: '/mascot/supporters' },
-            { text: '创作规范', link: '/mascot/production' }
-          ]
-        }
-      ],
       '/guide/': [
         {
           text: '开始使用',
@@ -113,13 +84,6 @@ export default defineConfig({
             { text: '常见问题与诊断', link: '/guide/faq' },
             { text: '设计理念', link: '/guide/philosophy' }
           ]
-        },
-        {
-          text: '历史',
-          items: [
-            { text: '7.2 → 8.0 架构迁移', link: '/guide/compare-v7-v8' },
-            { text: '6.x → 7.x 升级指南', link: '/guide/upgrade-v7' }
-          ]
         }
       ],
       '/config/': [
@@ -135,15 +99,6 @@ export default defineConfig({
             { text: '策略分组配置', link: '/config/policy-groups' },
             { text: 'HTTP API', link: '/config/http-api' },
             { text: 'CLI', link: '/guide/cli' }
-          ]
-        }
-      ],
-      '/tools/': [
-        {
-          text: '互动工具',
-          items: [
-            { text: '莫奈调色器', link: '/tools/monet' },
-            { text: '祈愿模拟器', link: '/tools/gacha' }
           ]
         }
       ]

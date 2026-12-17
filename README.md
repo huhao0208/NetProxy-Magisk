@@ -82,19 +82,6 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 [更新日志](https://huhao0208.github.io/NetProxy-Magisk/changelog) · [隐私政策](https://huhao0208.github.io/NetProxy-Magisk/privacy)
 
-## 奶屁伙伴
-
-<p align="center">
-  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="薄荷色像素奶屁龙" /></a>
-  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="长发蓝蝴蝶结的奶屁娘：交给我" /></a>
-</p>
-
-**奶屁龙**，通路工坊的开路员。爱挖洞，也爱打盹，偶尔会把出口挖到饼干柜里。
-
-**奶屁娘**，通路工坊的主人。讲究、有点傲娇，嘴上问着“日志呢？”，手里已经递来一杯热饮。
-
-[工坊故事](https://huhao0208.github.io/NetProxy-Magisk/mascot/) · [表情包](https://huhao0208.github.io/NetProxy-Magisk/mascot/stickers) · [股东名册](https://huhao0208.github.io/NetProxy-Magisk/mascot/supporters)
-
 ## 源码结构
 
 ```text

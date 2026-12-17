@@ -82,19 +82,6 @@ The service starts manually by default. Enable **Start on boot** in **Settings**
 
 [Changelog](https://huhao0208.github.io/NetProxy-Magisk/changelog) · [Privacy Policy](https://huhao0208.github.io/NetProxy-Magisk/privacy)
 
-## Naipi Companions
-
-<p align="center">
-  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="Mint-green pixel-art Naipi Dragon" /></a>
-  <a href="https://huhao0208.github.io/NetProxy-Magisk/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="Naipi Niang with long hair and a blue bow: Leave it to me" /></a>
-</p>
-
-**Naipi Dragon (奶屁龙)**, the trailblazer of the Pathway Workshop. Loves digging tunnels and taking naps, and occasionally digs an exit straight into the cookie cupboard.
-
-**Naipi Niang (奶屁娘)**, the owner of the Pathway Workshop. Particular and a little proud, she asks "Where are the logs?" while already handing you a warm drink.
-
-[Workshop Stories](https://huhao0208.github.io/NetProxy-Magisk/mascot/) · [Stickers](https://huhao0208.github.io/NetProxy-Magisk/mascot/stickers) · [Supporters](https://huhao0208.github.io/NetProxy-Magisk/mascot/supporters)
-
 ## Source Layout
 
 ```text

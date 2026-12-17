@@ -2,11 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 
 const docsRoot = resolve(import.meta.dirname, '..')
-const historyAllowlist = new Set([
-  'changelog.md',
-  'guide/compare-v7-v8.md',
-  'guide/upgrade-v7.md'
-])
+const historyAllowlist = new Set(['changelog.md'])
 const bannedCurrentPhrases = [
   /Android\s+8\.0\s+sing-box/i,
   /NetProxy 8\.0/,

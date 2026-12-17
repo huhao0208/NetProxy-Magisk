@@ -12,10 +12,9 @@ function pageHead(relativePath, title, description = '') {
 describe('页面元数据', () => {
   it.each([
     ['index.md', 'https://huhao0208.github.io/NetProxy-Magisk/'],
-    ['statistics.md', 'https://huhao0208.github.io/NetProxy-Magisk/statistics'],
     ['config/module.md', 'https://huhao0208.github.io/NetProxy-Magisk/config/module'],
     ['config/tun.md', 'https://huhao0208.github.io/NetProxy-Magisk/config/tun'],
-    ['mascot/index.md', 'https://huhao0208.github.io/NetProxy-Magisk/mascot/']
+    ['guide/cli.md', 'https://huhao0208.github.io/NetProxy-Magisk/guide/cli']
   ])('%s 使用独立规范地址', (path, url) => {
     const head = pageHead(path, '页面标题')
     expect(head).toContainEqual(['link', { rel: 'canonical', href: url }])
@@ -23,9 +22,9 @@ describe('页面元数据', () => {
   })
 
   it('分享信息使用页面标题与描述', () => {
-    const head = pageHead('statistics.md', '设备统计', '设备活跃与版本分布')
-    expect(head).toContainEqual(['meta', { property: 'og:title', content: '设备统计' }])
-    expect(head).toContainEqual(['meta', { property: 'og:description', content: '设备活跃与版本分布' }])
+    const head = pageHead('guide/cli.md', 'CLI', '命令行管理接口')
+    expect(head).toContainEqual(['meta', { property: 'og:title', content: 'CLI' }])
+    expect(head).toContainEqual(['meta', { property: 'og:description', content: '命令行管理接口' }])
   })
 
   it('首页缺省分享标题使用站点名', () => {
@@ -57,8 +56,8 @@ describe('文档导航', () => {
     expect(config.themeConfig.footer.copyright).toContain('Fanju')
   })
 
-  it('更多菜单按三组组织，所有导航指向已有页面', () => {
-    expect(config.themeConfig.nav.at(-1).items.map(item => item.text)).toEqual(['项目', '奶屁伙伴', '互动工具'])
+  it('更多菜单保留项目分组，所有导航指向已有页面', () => {
+    expect(config.themeConfig.nav.at(-1).items.map(item => item.text)).toEqual(['项目'])
     function check(items) {
       for (const item of items) {
         if (item.items) check(item.items)
@@ -68,5 +67,12 @@ describe('文档导航', () => {
       }
     }
     check(config.themeConfig.nav)
+  })
+
+  it('不再包含上游社区内容和互动工具入口', () => {
+    const navigation = JSON.stringify(config.themeConfig.nav)
+    expect(navigation).not.toMatch(/mascot|statistics|tools\/(monet|gacha)/)
+    expect(config.themeConfig.sidebar['/mascot/']).toBeUndefined()
+    expect(config.themeConfig.sidebar['/tools/']).toBeUndefined()
   })
 })
