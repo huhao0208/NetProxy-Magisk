@@ -9,6 +9,19 @@ import kotlinx.serialization.json.contentOrNull
 
 internal const val AUTO_POLICY_TAG = "Auto"
 
+internal data class PolicyMemberOption(
+    val tag: String,
+    val type: String = "",
+    val source: String = "outbound",
+)
+
+internal data class PolicyProviderOption(
+    val tag: String,
+    val name: String = tag,
+    val type: String = "provider",
+    val nodeCount: Int? = null,
+)
+
 internal data class PolicyGroupDraft(
     val tag: String = "",
     val type: String = "selector",
@@ -23,6 +36,21 @@ internal data class PolicyGroupDraft(
     val addAuto: Boolean = false,
 ) {
     val hasMembers: Boolean get() = outbounds.isNotEmpty() || providers.isNotEmpty() || useAll || addAuto
+
+    fun defaultProviderTag(): String? {
+        if (defaultMember.isBlank() || defaultMember in outbounds || defaultMember == AUTO_POLICY_TAG) return null
+        val separator = defaultMember.indexOf('/')
+        if (separator <= 0 || separator == defaultMember.lastIndex) return null
+        return defaultMember.substring(0, separator)
+    }
+
+    fun isDefaultValid(): Boolean {
+        if (type != "selector" || defaultMember.isBlank()) return true
+        if (defaultMember in outbounds) return true
+        if (addAuto && defaultMember == AUTO_POLICY_TAG) return true
+        val provider = defaultProviderTag() ?: return false
+        return useAll || provider in providers || outbounds.any { it.startsWith("$provider/") }
+    }
 
     companion object {
         fun from(group: JsonObject) = PolicyGroupDraft(
@@ -46,6 +74,8 @@ internal data class PolicyGroupDocument(
     val originalTag: String?,
     val memberTags: List<String>,
     val providerChoices: List<String>,
+    val memberOptions: List<PolicyMemberOption> = memberTags.map { PolicyMemberOption(it) },
+    val providerOptions: List<PolicyProviderOption> = providerChoices.map { PolicyProviderOption(it) },
 ) {
     private val index = originalTag?.let { tag ->
         outbounds.indexOfFirst { it.text("tag") == tag }.also { require(it >= 0) }
@@ -69,6 +99,7 @@ internal data class PolicyGroupDocument(
         require(originalTag == null || draft.tag == originalTag)
         require(index != null || tag !in memberTags)
         require(!draft.addAuto || (draft.type == "selector" && canAddAuto))
+        require(draft.isDefaultValid())
         val fields = original.orEmpty().toMutableMap()
         fields["tag"] = JsonPrimitive(tag)
         fields["type"] = JsonPrimitive(draft.type)

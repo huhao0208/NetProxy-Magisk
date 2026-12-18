@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Shield
@@ -72,6 +73,7 @@ import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
 import com.fanjv.netproxy.core.ui.formatBytes
 import com.fanjv.netproxy.core.ui.resolve
 import com.fanjv.netproxy.core.ui.theme.appColors
+import com.fanjv.netproxy.feature.catalog.data.SubscriptionSelection
 import com.fanjv.netproxy.feature.catalog.model.CatalogGroupSummary
 import com.fanjv.netproxy.feature.catalog.presentation.nodes.CatalogNodesViewModel
 import com.fanjv.netproxy.navigation.LocalNavigator
@@ -97,6 +99,7 @@ internal fun SubscriptionsScreen(
     val snackbarHostState = rememberAppSnackbarHostState()
     val p = appColors()
     var showAddActions by remember { mutableStateOf(false) }
+    var showSubscriptionPicker by remember { mutableStateOf(false) }
     var addNode by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf("") }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -170,9 +173,19 @@ internal fun SubscriptionsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (state.selection.switchable) {
+                        item(key = "current-scope") {
+                            CurrentSubscriptionCard(
+                                selection = state.selection,
+                                groups = state.groups,
+                                onClick = { showSubscriptionPicker = true },
+                            )
+                        }
+                    }
                     items(state.groups, key = CatalogGroupSummary::id) { group ->
                         CatalogGroupCard(
                             group = group,
+                            active = state.selection.isActive(group.runtimeTag),
                             busy = state.operation.isNotEmpty(),
                             onUpdate = { viewModel.updateSubscription(group.id) },
                             onEdit = { navigator.push(Route.SubscriptionDetails(group.id)) },
@@ -217,6 +230,15 @@ internal fun SubscriptionsScreen(
     }
 
     SubscriptionUpdateSheet(state.operation)
+    SubscriptionPickerSheet(
+        show = showSubscriptionPicker,
+        groups = state.groups,
+        selection = state.selection,
+        busy = state.operation.isNotEmpty(),
+        onDismissRequest = { showSubscriptionPicker = false },
+        onActivateAll = viewModel::activateAll,
+        onActivate = viewModel::activate,
+    )
     OverlayBottomSheet(
         show = showAddActions,
         title = stringResource(R.string.common_add),
@@ -285,6 +307,7 @@ internal fun SubscriptionsScreen(
 @Composable
 private fun CatalogGroupCard(
     group: CatalogGroupSummary,
+    active: Boolean,
     busy: Boolean,
     onUpdate: () -> Unit,
     onEdit: () -> Unit,
@@ -346,12 +369,12 @@ private fun CatalogGroupCard(
     val updatedAt = group.lastSuccessAt.ifBlank { group.updatedAt }
     val badge = subscriptionBadge(group)
     val badgeText = when {
-        group.runtimeTag.isNotBlank() -> stringResource(R.string.a_subscription_current_use)
+        active -> stringResource(R.string.a_subscription_current_use)
         badge != null -> stringResource(badge.label)
         else -> stringResource(R.string.a_subscription_available)
     }
     val badgeTone = when {
-        group.runtimeTag.isNotBlank() -> PillTone.Blue
+        active -> PillTone.Blue
         badge == SubscriptionUpdateStatus.Failed || badge == SubscriptionUpdateStatus.Expired -> PillTone.Red
         badge == SubscriptionUpdateStatus.Updating -> PillTone.Amber
         badge != null -> PillTone.Neutral
@@ -443,6 +466,53 @@ private fun CatalogGroupCard(
                     onClick = onEdit,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun CurrentSubscriptionCard(
+    selection: SubscriptionSelection,
+    groups: List<CatalogGroupSummary>,
+    onClick: () -> Unit,
+) {
+    val p = appColors()
+    val active = groups.firstOrNull {
+        it.type == "subscription" && selection.isActive(it.runtimeTag)
+    }
+    val title = when {
+        active != null -> active.profileTitle.takeIf { it.isNotBlank() } ?: active.name
+        selection.mode == SubscriptionSelection.Mode.All -> stringResource(R.string.subscription_all)
+        selection.mode == SubscriptionSelection.Mode.Provider && selection.provider.isNotBlank() -> selection.provider
+        selection.mode == SubscriptionSelection.Mode.Custom -> stringResource(R.string.subscription_custom)
+        else -> stringResource(R.string.a_subscription_none)
+    }
+    ACard(onClick = onClick) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AIconBox(Icons.Rounded.Public, size = 32.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.a_subscription_current),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750)),
+                    color = p.ink,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = title,
+                    style = TextStyle(fontSize = 10.sp),
+                    color = p.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(R.string.subscription_switch) + " ›",
+                style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
+                color = p.accent,
+            )
         }
     }
 }

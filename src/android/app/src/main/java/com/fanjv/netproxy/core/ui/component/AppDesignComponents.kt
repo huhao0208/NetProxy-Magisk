@@ -1,6 +1,13 @@
 package com.fanjv.netproxy.core.ui.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +38,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +53,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -112,6 +126,7 @@ fun ARoundButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
     container: Color = appColors().card,
@@ -132,7 +147,7 @@ fun ARoundButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(iconSize),
+            modifier = iconModifier.size(iconSize),
             tint = tint ?: if (enabled) p.ink else p.muted,
         )
     }
@@ -220,6 +235,7 @@ fun APill(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     showDot: Boolean = false,
+    pulseDot: Boolean = false,
 ) {
     val p = appColors()
     val background = when (tone) {
@@ -242,7 +258,11 @@ fun APill(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (showDot) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(foreground))
+            if (pulseDot) {
+                PulsingStatusDot(foreground)
+            } else {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(foreground))
+            }
         }
         if (icon != null) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(12.dp), tint = foreground)
@@ -254,6 +274,32 @@ fun APill(
             maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun PulsingStatusDot(color: Color) {
+    val transition = rememberInfiniteTransition(label = "pillDot")
+    val pulse = transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pillDotPulse",
+    )
+    Box(
+        modifier = Modifier
+            .size(6.dp)
+            .graphicsLayer {
+                val value = pulse.value
+                alpha = value
+                scaleX = 0.85f + 0.3f * value
+                scaleY = 0.85f + 0.3f * value
+            }
+            .clip(CircleShape)
+            .background(color),
+    )
 }
 
 @Composable
@@ -440,7 +486,6 @@ fun APrimaryButton(
             .height(46.dp)
             .clip(shape)
             .background(if (enabled) p.accent else p.accent.copy(alpha = 0.35f))
-            .then(if (p.dark) Modifier else Modifier.shadow(4.dp, shape, clip = false))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -699,6 +744,8 @@ fun AField(
     placeholder: String = "",
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    enabled: Boolean = true,
+    isError: Boolean = false,
 ) {
     val p = appColors()
     Column(modifier = modifier.fillMaxWidth()) {
@@ -717,19 +764,24 @@ fun AField(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(13.dp))
                 .background(p.field)
-                .border(1.dp, p.fieldBorder, RoundedCornerShape(13.dp))
+                .border(1.dp, if (isError) p.red else p.fieldBorder, RoundedCornerShape(13.dp))
                 .padding(horizontal = 12.dp, vertical = 11.dp),
-            textStyle = TextStyle(fontSize = 12.sp, color = p.ink, lineHeight = 17.sp),
+            textStyle = TextStyle(
+                fontSize = 12.sp,
+                color = if (enabled) p.ink else p.muted,
+                lineHeight = 17.sp,
+            ),
             singleLine = singleLine,
+            enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            cursorBrush = SolidColor(p.accent),
+            cursorBrush = SolidColor(if (enabled) p.accent else p.muted),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
                         Text(
                             text = placeholder,
                             style = TextStyle(fontSize = 12.sp),
-                            color = p.muted,
+                            color = if (isError) p.red.copy(alpha = 0.75f) else p.muted,
                             maxLines = 1,
                         )
                     }
@@ -785,32 +837,73 @@ fun ASparkline(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    var from by remember { mutableStateOf(values) }
+    var target by remember { mutableStateOf(values) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(values) {
+        if (values == target) return@LaunchedEffect
+        from = target
+        target = values
+        if (from.size == target.size && target.isNotEmpty()) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
+        } else {
+            progress.snapTo(1f)
+        }
+    }
     Canvas(modifier = modifier) {
-        if (values.isEmpty()) return@Canvas
-        val max = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-        val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
+        if (target.isEmpty()) return@Canvas
+        val fraction = progress.value.coerceIn(0f, 1f)
+        val data = if (fraction < 1f && from.size == target.size) {
+            List(target.size) { index ->
+                val start = from[index].toFloat()
+                (start + (target[index] - start) * fraction).toLong().coerceAtLeast(0L)
+            }
+        } else {
+            target
+        }
+        if (data.isEmpty()) return@Canvas
+        val max = data.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+        val stepX = if (data.size > 1) size.width / (data.size - 1) else size.width
+        val points = ArrayList<Offset>(data.size)
         val path = Path()
-        var lastY = size.height - 2.dp.toPx()
-        values.forEachIndexed { index, value ->
+        data.forEachIndexed { index, value ->
             val x = index * stepX
             val y = size.height - (value.toFloat() / max.toFloat()) * (size.height - 4.dp.toPx()) - 2.dp.toPx()
+            points += Offset(x, y)
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            lastY = y
         }
-        if (values.size == 1) {
-            path.lineTo(size.width, lastY)
+        if (points.size == 1) {
+            path.lineTo(size.width, points.first().y)
+        }
+        if (points.size > 1) {
+            val fill = Path().apply {
+                addPath(path)
+                lineTo(points.last().x, size.height)
+                lineTo(points.first().x, size.height)
+                close()
+            }
+            drawPath(
+                path = fill,
+                brush = Brush.verticalGradient(
+                    colors = listOf(color.copy(alpha = 0.18f), Color.Transparent),
+                    startY = 0f,
+                    endY = size.height,
+                ),
+            )
         }
         drawPath(
             path = path,
             color = color,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
+            style = Stroke(
                 width = 2.dp.toPx(),
                 cap = StrokeCap.Round,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                join = StrokeJoin.Round,
             ),
         )
-        if (values.size > 1) {
-            drawCircle(color = color, radius = 2.dp.toPx(), center = Offset(size.width, lastY))
+        if (points.size > 1) {
+            drawCircle(color = color.copy(alpha = 0.25f), radius = 4.dp.toPx(), center = points.last())
+            drawCircle(color = color, radius = 2.dp.toPx(), center = points.last())
         }
     }
 }

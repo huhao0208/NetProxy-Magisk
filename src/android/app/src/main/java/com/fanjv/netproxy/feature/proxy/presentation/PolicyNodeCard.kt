@@ -1,5 +1,15 @@
 package com.fanjv.netproxy.feature.proxy.presentation
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,16 +28,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fanjv.netproxy.R
@@ -35,7 +57,53 @@ import com.fanjv.netproxy.core.ui.theme.appColors
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
-/** 节点卡片：双列卡片与单列列表共用一套选中、测速与延迟配色。 */
+/** 节点页布局：双列、三列紧凑、单列宽卡片与紧凑列表。 */
+internal enum class NodeLayout(
+    val storageKey: String,
+    @StringRes val titleRes: Int,
+    @StringRes val summaryRes: Int,
+) {
+    Grid("grid", R.string.node_layout_grid, R.string.node_layout_grid_summary),
+    Dense("dense", R.string.node_layout_dense, R.string.node_layout_dense_summary),
+    Single("single", R.string.node_layout_single, R.string.node_layout_single_summary),
+    List("list", R.string.node_layout_compact, R.string.node_layout_compact_summary),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): NodeLayout? = entries.firstOrNull { it.storageKey == key }
+    }
+}
+
+@Immutable
+internal class TestMotion(val sweep: State<Float>, val pulse: State<Float>)
+
+@Composable
+internal fun rememberTestMotion(active: Boolean): TestMotion? {
+    if (!active) return null
+    val sweepTransition = rememberInfiniteTransition(label = "nodeSweep")
+    val sweep = sweepTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "nodeSweepProgress",
+    )
+    val pulseTransition = rememberInfiniteTransition(label = "nodePulse")
+    val pulse = pulseTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "nodePulseAlpha",
+    )
+    return remember(sweep, pulse) { TestMotion(sweep, pulse) }
+}
+
+/** 节点卡片：四种布局共用选中、测速动效与延迟配色。 */
 @Composable
 internal fun PolicyNodeCard(
     title: String,
@@ -44,124 +112,289 @@ internal fun PolicyNodeCard(
     measuring: Boolean,
     selected: Boolean,
     enabled: Boolean,
-    listMode: Boolean,
+    layout: NodeLayout,
+    motion: TestMotion? = null,
     onClick: () -> Unit,
 ) {
     val p = appColors()
     val shape = RoundedCornerShape(17.dp)
     val background = if (selected) p.accentSoft else p.field
-    val borderColor = if (selected) p.accent.copy(alpha = 0.30f) else Color.Transparent
+    val borderColor = when {
+        measuring -> p.accent.copy(alpha = 0.38f)
+        selected -> p.accent.copy(alpha = 0.30f)
+        else -> Color.Transparent
+    }
     val latencyText = latencyLabel(latency, measuring)
-    val latencyTint = latencyColor(latency, measuring)
+    val tint = latencyColor(latency, measuring)
+    val sweep = if (measuring) motion?.sweep else null
+    val pulse = if (measuring) motion?.pulse else null
+    val pop = remember { Animatable(1f) }
+    var lastLatency by remember { mutableStateOf(latency) }
+    LaunchedEffect(latency) {
+        if (latency != lastLatency) {
+            lastLatency = latency
+            pop.snapTo(1.16f)
+            pop.animateTo(1f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
+        }
+    }
+    val sweepColor = p.accent.copy(alpha = 0.16f)
     val base = Modifier
         .fillMaxWidth()
         .clip(shape)
         .background(background)
         .border(1.dp, borderColor, shape)
+        .then(
+            if (sweep != null) {
+                Modifier.drawWithContent {
+                    drawContent()
+                    val width = size.width
+                    val band = width * 0.45f
+                    val x = -band + (width + band) * sweep.value
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, sweepColor, Color.Transparent),
+                            startX = x,
+                            endX = x + band,
+                        ),
+                    )
+                }
+            } else {
+                Modifier
+            }
+        )
         .semantics { this.selected = selected }
         .clickable(enabled = enabled, onClick = onClick)
 
-    if (listMode) {
-        Row(
-            modifier = base
-                .heightIn(min = 66.dp)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750), lineHeight = 16.sp),
-                color = if (selected) p.accent else p.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Column(horizontalAlignment = Alignment.End) {
-                if (protocol.isNotBlank()) {
+    when (layout) {
+        NodeLayout.Dense -> {
+            Box(
+                modifier = base
+                    .heightIn(min = 78.dp)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
-                        text = protocol.uppercase(),
-                        style = TextStyle(fontSize = 10.sp),
-                        color = p.muted,
-                        maxLines = 1,
+                        text = title,
+                        modifier = Modifier.fillMaxWidth().padding(end = if (selected) 16.dp else 0.dp),
+                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750), lineHeight = 14.sp),
+                        color = if (selected) p.accent else p.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = protocol.uppercase(),
+                            modifier = Modifier.weight(1f),
+                            style = TextStyle(fontSize = 9.sp),
+                            color = p.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (measuring) TestingDot(pulse, size = 4.dp)
+                        if (latencyText != null) {
+                            LatencyText(latencyText, tint, pop, fontSize = 9.sp)
+                        }
+                    }
                 }
-                if (latencyText != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = latencyText,
-                        style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight(750)),
-                        color = latencyTint,
-                        maxLines = 1,
-                    )
+                if (selected) {
+                    Box(Modifier.align(Alignment.TopEnd)) { Checkmark(size = 16.dp, iconSize = 10.dp) }
                 }
-            }
-            if (selected) {
-                Checkmark()
             }
         }
-    } else {
-        Box(
-            modifier = base
-                .heightIn(min = 96.dp)
-                .padding(12.dp),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+
+        NodeLayout.List -> {
+            Row(
+                modifier = base
+                    .heightIn(min = 66.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = title,
-                    modifier = Modifier.fillMaxWidth().padding(end = 18.dp),
+                    modifier = Modifier.weight(1f),
                     style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750), lineHeight = 16.sp),
                     color = if (selected) p.accent else p.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = protocol.uppercase(),
-                        modifier = Modifier.weight(1f),
-                        style = TextStyle(fontSize = 10.sp),
-                        color = p.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (latencyText != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (protocol.isNotBlank()) {
                         Text(
-                            text = latencyText,
-                            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight(750)),
-                            color = latencyTint,
+                            text = protocol.uppercase(),
+                            style = TextStyle(fontSize = 10.sp),
+                            color = p.muted,
                             maxLines = 1,
                         )
                     }
+                    if (latencyText != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (measuring) TestingDot(pulse)
+                            LatencyText(latencyText, tint, pop)
+                        }
+                    }
+                }
+                if (selected) {
+                    Checkmark()
                 }
             }
-            if (selected) {
-                Box(Modifier.align(Alignment.TopEnd)) { Checkmark() }
+        }
+
+        NodeLayout.Single -> {
+            Box(
+                modifier = base
+                    .heightIn(min = 82.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.fillMaxWidth().padding(end = if (selected) 24.dp else 0.dp),
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight(750), lineHeight = 17.sp),
+                        color = if (selected) p.accent else p.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = protocol.uppercase(),
+                            modifier = Modifier.weight(1f),
+                            style = TextStyle(fontSize = 10.sp),
+                            color = p.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (measuring) TestingDot(pulse)
+                        if (latencyText != null) {
+                            if (latencyText == "—") {
+                                LatencyText(latencyText, tint, pop, fontSize = 11.sp)
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(tint.copy(alpha = 0.12f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    LatencyText(latencyText, tint, pop, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (selected) {
+                    Box(Modifier.align(Alignment.TopEnd)) { Checkmark() }
+                }
+            }
+        }
+
+        NodeLayout.Grid -> {
+            Box(
+                modifier = base
+                    .heightIn(min = 96.dp)
+                    .padding(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.fillMaxWidth().padding(end = 18.dp),
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750), lineHeight = 16.sp),
+                        color = if (selected) p.accent else p.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = protocol.uppercase(),
+                            modifier = Modifier.weight(1f),
+                            style = TextStyle(fontSize = 10.sp),
+                            color = p.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (measuring) TestingDot(pulse)
+                        if (latencyText != null) {
+                            LatencyText(latencyText, tint, pop)
+                        }
+                    }
+                }
+                if (selected) {
+                    Box(Modifier.align(Alignment.TopEnd)) { Checkmark() }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Checkmark() {
+private fun TestingDot(pulse: State<Float>?, size: Dp = 5.dp) {
     val p = appColors()
     Box(
-        modifier = Modifier.size(19.dp).clip(CircleShape).background(p.accent),
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer { alpha = pulse?.value ?: 1f }
+            .clip(CircleShape)
+            .background(p.accent),
+    )
+}
+
+@Composable
+private fun LatencyText(
+    text: String,
+    color: Color,
+    pop: Animatable<Float, AnimationVector1D>,
+    fontSize: TextUnit = 10.sp,
+) {
+    Text(
+        text = text,
+        modifier = Modifier.graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+        },
+        style = TextStyle(fontSize = fontSize, fontWeight = FontWeight(750)),
+        color = color,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun Checkmark(size: Dp = 19.dp, iconSize: Dp = 12.dp) {
+    val p = appColors()
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(p.accent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Rounded.Check, null, Modifier.size(12.dp), tint = Color.White)
+        Icon(Icons.Rounded.Check, null, Modifier.size(iconSize), tint = Color.White)
     }
 }
 
 @Composable
 private fun latencyLabel(value: String?, measuring: Boolean): String? = when {
-    measuring -> stringResource(R.string.latency_testing)
+    measuring && !hasLatencyValue(value) -> stringResource(R.string.latency_testing)
     value.isNullOrBlank() || value == "0" -> "—"
     value == "testing..." -> stringResource(R.string.latency_testing)
     value == "failed" -> stringResource(R.string.latency_failed)
@@ -169,13 +402,18 @@ private fun latencyLabel(value: String?, measuring: Boolean): String? = when {
     else -> "$value ms"
 }
 
+private fun hasLatencyValue(value: String?): Boolean =
+    !value.isNullOrBlank() && value != "0" && value != "testing..."
+
 @Composable
 private fun latencyColor(value: String?, measuring: Boolean): Color {
     val p = appColors()
+    val numeric = value?.toIntOrNull()
     return when {
-        measuring || value == "testing..." -> p.accent
+        value == "testing..." || measuring && (numeric == null || numeric <= 0) -> p.accent
         value == "failed" || value == "timeout" -> p.red
-        else -> when (value?.toIntOrNull() ?: return p.muted) {
+        numeric == null || numeric <= 0 -> p.muted
+        else -> when (numeric) {
             in 0..799 -> p.green
             in 800..1499 -> p.amber
             else -> p.red

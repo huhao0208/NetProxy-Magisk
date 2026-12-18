@@ -70,6 +70,27 @@ class CatalogDashboardViewModelTest {
         }
     }
 
+    @Test fun pendingAvailabilityProbeStaysLoadingUntilExplicitFailure() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        try {
+            val vm = CatalogDashboardViewModel(
+                ServiceRepository(ModuleApiClient(Transport { snapshot("Rule") })),
+                scope,
+            )
+            assertTrue(vm.state.value.isInitializing)
+
+            vm.setAvailability(null)
+            assertTrue(vm.state.value.loading)
+            assertTrue(vm.state.value.isInitializing)
+
+            vm.setAvailability(ModuleAvailability(ModuleConnectionState.UNAVAILABLE))
+            assertFalse(vm.state.value.loading)
+            assertFalse(vm.state.value.isInitializing)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun snapshot(mode: String, state: String = "stopped", total: Long = 0) =
         """{"state":"$state","outbound_mode":"$mode","available_outbound_modes":["Rule","Direct"],"download_total":$total}"""
 

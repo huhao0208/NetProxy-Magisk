@@ -63,6 +63,8 @@ internal data class CatalogDashboardUiState(
         get() = operation == "stop" || serviceState == "stopping"
     val isServiceControlBusy: Boolean
         get() = isStarting || isStopping || operation.isNotEmpty()
+    val isInitializing: Boolean
+        get() = connection == null || (connected && !serviceStatusKnown && loading)
 }
 
 /** 仅消费模块 API 与共享事件快照，不读取设备配置或 PID。 */
@@ -85,9 +87,14 @@ internal class CatalogDashboardViewModel(
     fun setAvailability(availability: ModuleAvailability?) {
         val previous = _state.value
         val available = availability?.available == true
+        val loading = when {
+            availability == null -> true
+            available -> !previous.connected || previous.loading
+            else -> false
+        }
         _state.update {
             it.copy(connection = availability,
-                loading = available && (!previous.connected || previous.loading),
+                loading = loading,
                 serviceStatusKnown = available && previous.serviceStatusKnown)
         }
         if (available && visible) {

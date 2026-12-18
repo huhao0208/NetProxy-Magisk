@@ -6,6 +6,7 @@ import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.UiText
 import com.fanjv.netproxy.core.ui.toUiText
 import com.fanjv.netproxy.feature.catalog.data.SubscriptionRepository
+import com.fanjv.netproxy.feature.catalog.data.SubscriptionSelection
 import com.fanjv.netproxy.feature.catalog.model.CatalogGroupSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 
 internal data class SubscriptionsUiState(
     val groups: List<CatalogGroupSummary> = emptyList(),
+    val selection: SubscriptionSelection = SubscriptionSelection(),
     val loading: Boolean = false,
     val loadFailed: Boolean = false,
     val operation: String = "",
@@ -78,9 +80,12 @@ internal class SubscriptionsViewModel(
         refreshJob = viewModelScope.launch {
             try {
                 val groups = repository.list()
+                val selection = repository.selection()
                 currentCoroutineContext().ensureActive()
                 if (request == refreshGeneration) {
-                    _state.update { it.copy(groups = groups, loading = false, loadFailed = false) }
+                    _state.update {
+                        it.copy(groups = groups, selection = selection, loading = false, loadFailed = false)
+                    }
                     loaded = true
                 }
             } catch (error: CancellationException) {
@@ -114,6 +119,25 @@ internal class SubscriptionsViewModel(
     fun remove(id: String, replacement: String = "") = runOperation("remove", id) {
         repository.remove(id, replacement)
         UiText.Resource(R.string.subscription_deleted)
+    }
+
+    fun activate(group: CatalogGroupSummary) {
+        if (group.type != "subscription" || group.nodeCount <= 0 || group.runtimeTag.isBlank()) return
+        if (_state.value.selection.isActive(group.runtimeTag)) return
+        runOperation("activate", group.id) {
+            val selection = repository.activate(group.runtimeTag)
+            _state.update { it.copy(selection = selection) }
+            UiText.Resource(R.string.subscription_activated)
+        }
+    }
+
+    fun activateAll() {
+        if (_state.value.selection.mode == SubscriptionSelection.Mode.All) return
+        runOperation("activate-all", "*") {
+            val selection = repository.activate(null)
+            _state.update { it.copy(selection = selection) }
+            UiText.Resource(R.string.subscription_activated)
+        }
     }
 
     fun clearNotice() {

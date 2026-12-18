@@ -1,6 +1,12 @@
 package com.fanjv.netproxy.feature.proxy.presentation
 
 import android.content.Context
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,13 +30,15 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -75,7 +85,15 @@ import top.yukonga.miuix.kmp.basic.Text
 
 private const val FILTER_ALL = "__all__"
 
-/** 节点页：按策略组筛选、双列/单列切换、分组测速、搜索与延迟排序。 */
+private val NodeLayout.icon: ImageVector
+    get() = when (this) {
+        NodeLayout.Grid -> Icons.Rounded.GridView
+        NodeLayout.Dense -> Icons.Rounded.ViewModule
+        NodeLayout.Single -> Icons.Rounded.ViewAgenda
+        NodeLayout.List -> Icons.AutoMirrored.Rounded.ViewList
+    }
+
+/** 节点页：按策略组筛选、四种布局切换、分组测速、搜索与延迟排序。 */
 @Composable
 internal fun PolicyScreen(
     bottomPadding: Dp,
@@ -89,19 +107,18 @@ internal fun PolicyScreen(
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
     val preferences = remember(context) { context.getSharedPreferences("node_display", Context.MODE_PRIVATE) }
-    var listMode by remember {
-        mutableStateOf(preferences.getInt("grid_list_mode", 0) == 1)
+    var layout by remember {
+        mutableStateOf(
+            NodeLayout.fromKey(preferences.getString("node_layout", null))
+                ?: if (preferences.getInt("grid_list_mode", 0) == 1) NodeLayout.List else NodeLayout.Grid
+        )
     }
+    var showLayoutPicker by remember { mutableStateOf(false) }
     var sortByDelay by remember {
         mutableStateOf(preferences.getInt("sort", 0) == 3)
     }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
-    var testingTag by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(state.operating) {
-        if (!state.operating) testingTag = null
-    }
 
     SnackbarNoticeEffect(
         eventId = state.noticeId,
@@ -116,7 +133,8 @@ internal fun PolicyScreen(
     val activeFilter = filter.takeIf { it == FILTER_ALL || it in groupTags } ?: FILTER_ALL
     val visibleGroups = groups.filter { activeFilter == FILTER_ALL || it.tag == activeFilter }
     val overviewMode = activeFilter == FILTER_ALL && query.isBlank()
-    val canTest = state.live && !state.operating
+    val canTest = state.live && !state.operating && !state.hasActiveManualTest
+    val testMotion = rememberTestMotion(state.hasActiveManualTest)
 
     LaunchedEffect(activeFilter) {
         gridState.scrollToItem(0)
@@ -158,14 +176,9 @@ internal fun PolicyScreen(
                 title = stringResource(R.string.nodes),
                 actions = {
                     ARoundButton(
-                        icon = if (listMode) Icons.Rounded.GridView else Icons.Rounded.ViewList,
-                        contentDescription = stringResource(
-                            if (listMode) R.string.node_density_spacious else R.string.node_layout_list
-                        ),
-                        onClick = {
-                            listMode = !listMode
-                            preferences.edit { putInt("grid_list_mode", if (listMode) 1 else 0) }
-                        },
+                        icon = layout.icon,
+                        contentDescription = stringResource(R.string.node_layout_picker),
+                        onClick = { showLayoutPicker = true },
                     )
                     ARoundButton(
                         icon = Icons.Rounded.Refresh,
@@ -176,7 +189,13 @@ internal fun PolicyScreen(
                 },
             )
             LazyVerticalGrid(
-                columns = GridCells.Fixed(if (listMode) 1 else 2),
+                columns = GridCells.Fixed(
+                    when (layout) {
+                        NodeLayout.Grid -> 2
+                        NodeLayout.Dense -> 3
+                        else -> 1
+                    }
+                ),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -226,7 +245,7 @@ internal fun PolicyScreen(
                     visibleGroups.forEach { group ->
                         val selectedTag = state.selectedMember(group)
                         val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
-                        val testing = testingTag == group.tag
+                        val testing = state.isTesting(group.tag)
                         item(key = "overview:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
                             GroupHeaderCard(
                                 group = group,
@@ -236,12 +255,7 @@ internal fun PolicyScreen(
                                 canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
                                 overview = true,
                                 onOpen = { filter = group.tag },
-                                onSpeedTest = {
-                                    if (canTest && testingTag == null && group.items.any { it.runtimeAvailable }) {
-                                        testingTag = group.tag
-                                        viewModel.delay(group.tag)
-                                    }
-                                },
+                                onSpeedTest = { viewModel.delay(group.tag) },
                                 onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
                             )
                         }
@@ -256,7 +270,7 @@ internal fun PolicyScreen(
                         val selectedTag = state.selectedMember(group)
                         val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
                         val visibleItems = visibleMembersByGroup[group.tag].orEmpty()
-                        val testing = testingTag == group.tag
+                        val testing = state.isTesting(group.tag)
 
                         item(key = "header:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
                             GroupHeaderCard(
@@ -267,12 +281,7 @@ internal fun PolicyScreen(
                                 canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
                                 overview = false,
                                 onOpen = null,
-                                onSpeedTest = {
-                                    if (canTest && testingTag == null && group.items.any { it.runtimeAvailable }) {
-                                        testingTag = group.tag
-                                        viewModel.delay(group.tag)
-                                    }
-                                },
+                                onSpeedTest = { viewModel.delay(group.tag) },
                                 onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
                             )
                         }
@@ -305,10 +314,11 @@ internal fun PolicyScreen(
                                     title = member.displayName,
                                     protocol = member.type,
                                     latency = member.delay.takeIf { state.live && it > 0 }?.toString(),
-                                    measuring = testing,
+                                    measuring = state.isPending(group.tag, member),
                                     selected = selectedTag == member.tag,
                                     enabled = state.canSelect(group, member) || selectedTag == member.tag,
-                                    listMode = listMode,
+                                    layout = layout,
+                                    motion = testMotion,
                                     onClick = { viewModel.select(group.tag, member.tag) },
                                 )
                             }
@@ -353,6 +363,17 @@ internal fun PolicyScreen(
             snackbar,
             Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp, start = 16.dp, end = 16.dp),
         )
+        NodeLayoutPickerSheet(
+            show = showLayoutPicker,
+            layout = layout,
+            onDismissRequest = { showLayoutPicker = false },
+            onSelect = { next ->
+                if (next != layout) {
+                    layout = next
+                    preferences.edit { putString("node_layout", next.storageKey) }
+                }
+            },
+        )
     }
 
 }
@@ -383,6 +404,20 @@ private fun GroupHeaderCard(
     onEdit: () -> Unit,
 ) {
     val p = appColors()
+    val spin = if (testing) {
+        val transition = rememberInfiniteTransition(label = "speedTestSpin")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "speedTestSpinAngle",
+        )
+    } else {
+        null
+    }
     ACard(padding = PaddingValues(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -448,8 +483,15 @@ private fun GroupHeaderCard(
                 icon = if (testing) Icons.Rounded.Refresh else Icons.Rounded.Bolt,
                 contentDescription = stringResource(R.string.node_test_current_group),
                 onClick = onSpeedTest,
+                iconModifier = if (spin != null) {
+                    Modifier.graphicsLayer { rotationZ = spin.value }
+                } else {
+                    Modifier
+                },
                 size = 36.dp,
                 iconSize = 17.dp,
+                container = if (testing) p.accentSoft else p.card,
+                tint = if (testing) p.accent else null,
                 enabled = canTest && !testing,
             )
             if (canEdit) {

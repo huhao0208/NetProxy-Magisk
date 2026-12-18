@@ -94,15 +94,39 @@ internal class PolicyRepository(
         val catalog = async { resources ?: catalogGroups() }
         val endpoints = async { parsePolicySection(config.read("singbox/endpoints"), "endpoints") }
         val nativeProviders = async {
-            parsePolicySection(config.read("singbox/providers"), "providers").map { it.text("tag") }
+            parsePolicySection(config.read("singbox/providers"), "providers")
         }
         val snapshot = config.readSnapshot("singbox/outbounds")
         val outbounds = parsePolicySection(snapshot.content, "outbounds")
+        val endpointOptions = endpoints.await()
+        val nativeProviderOptions = nativeProviders.await()
+        val catalogOptions = catalog.await()
+        val memberOptions = (
+            outbounds.map { PolicyMemberOption(it.text("tag"), it.text("type"), "outbound") } +
+                endpointOptions.map { PolicyMemberOption(it.text("tag"), it.text("type"), "endpoint") }
+        ).filter { it.tag.isNotBlank() }.distinctBy { it.tag }
+        val providerOptions = (
+            nativeProviderOptions.map {
+                PolicyProviderOption(
+                    tag = it.text("tag"),
+                    type = it.text("type").ifBlank { "provider" },
+                )
+            } +
+                catalogOptions.map {
+                    PolicyProviderOption(
+                        tag = it.runtimeTag,
+                        name = it.name.ifBlank { it.runtimeTag },
+                        type = it.type,
+                        nodeCount = it.nodeCount,
+                    )
+                }
+        ).filter { it.tag.isNotBlank() }.distinctBy { it.tag }
         PolicyGroupDocument(
             outbounds, snapshot.revision, tag,
-            (outbounds + endpoints.await()).map { it.text("tag") }.filter(String::isNotBlank).distinct(),
-            (nativeProviders.await() + catalog.await().filter { it.nodeCount > 0 }.map { it.runtimeTag })
-                .filter(String::isNotBlank).distinct(),
+            memberOptions.map { it.tag },
+            providerOptions.map { it.tag },
+            memberOptions,
+            providerOptions,
         )
     }
 

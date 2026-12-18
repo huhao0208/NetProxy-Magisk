@@ -213,13 +213,213 @@ class PolicyViewModelTest {
     @Test fun manualResultMustBeFreshAndBelongToARequestedMember() {
         val previous = PolicyMember("fixture", "socks", delay = 80, delayTime = 200)
         val test = ManualPolicyTest(1234, 200, mapOf(previous.tag to previous))
-        assertFalse(test.isNew(previous))
-        assertFalse(test.isNew(previous.copy(delayTime = 199, delay = 81)))
-        assertFalse(test.isNew(previous.copy(delayTime = 0)))
-        assertFalse(test.isNew(previous.copy(delayTime = 201, delay = 0)))
-        assertFalse(test.isNew(previous.copy(delayTime = 201, tag = "other")))
-        assertTrue(test.isNew(previous.copy(delayTime = 201)))
-        assertTrue(test.isNew(previous.copy(delay = 81)))
+        assertFalse(test.hasResult(previous))
+        assertFalse(test.hasResult(previous.copy(delayTime = 199, delay = 81)))
+        assertTrue(test.hasResult(previous.copy(delayTime = 0, delay = 0)))
+        assertFalse(test.hasResult(previous.copy(delayTime = 201, delay = 0)))
+        assertFalse(test.hasResult(previous.copy(delayTime = 201, tag = "other")))
+        assertTrue(test.hasResult(previous.copy(delayTime = 201)))
+        assertTrue(test.hasResult(previous.copy(delay = 81)))
+    }
+
+    @Test fun pendingStateStopsPerMemberAfterFreshResult() {
+        val old = PolicyMember("a", "vless", delay = 80, delayTime = 200)
+        val pending = PolicyMember("b", "vless")
+        val test = ManualPolicyTest(1, 200, mapOf(old.tag to old, pending.tag to pending))
+        val state = PolicyState(manualTests = mapOf("Proxy" to test))
+        assertTrue(state.isTesting("Proxy"))
+        assertTrue(state.isPending("Proxy", old))
+        assertTrue(state.isPending("Proxy", pending))
+        assertFalse(state.isPending("Proxy", old.copy(delay = 90, delayTime = 201)))
+        assertFalse(state.isPending("Other", old))
+        assertFalse(state.copy(manualTests = mapOf("Proxy" to test.copy(finished = true))).isPending("Proxy", old))
+        assertFalse(state.copy(manualTests = mapOf("Proxy" to test.copy(timedOut = true))).isPending("Proxy", old))
+    }
+
+    @Test fun manualTestStaysRunningAfterAcceptedAndKeepsPreviousDelay() = runBlocking {
+        val timestamp = Instant.now().epochSecond
+        var live = snapshot(delay = 0, delayTime = 0)
+        val stored = """{"coreIdentity":1234,"groups":{"Auto":{"Example/日本":88}}}"""
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val requested = CompletableDeferred<Unit>()
+        val acknowledge = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/delay" -> {
+                    requested.complete(Unit)
+                    acknowledge.await()
+                    apiSuccess("{}", "policy.delay_requested")
+                }
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val vm = PolicyViewModel(
+            PolicyRepository(ModuleApiClient(transport, scope)),
+            scope,
+            PolicyDelayStore({ stored }, {}),
+            manualTestTimeoutMillis = 5_000,
+        )
+        fun PolicyState.autoDelay() = snapshot!!.groups.last().items.single().delay
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+            assertEquals(88, vm.state.value.autoDelay())
+
+            vm.delay("Auto")
+            withTimeout(5_000) { requested.await() }
+            assertTrue(vm.state.value.isTesting("Auto"))
+            assertEquals(88, vm.state.value.autoDelay())
+            acknowledge.complete(Unit)
+            withTimeout(5_000) { vm.state.first { !it.operating } }
+            assertTrue(vm.state.value.isTesting("Auto"))
+            assertEquals(88, vm.state.value.autoDelay())
+
+            live = snapshot(delay = 33, delayTime = timestamp + 5)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val updated = withTimeout(5_000) {
+                vm.state.first { !it.isTesting("Auto") && it.autoDelay() == 33 }
+            }
+            assertEquals(0, updated.snapshot!!.groups.first().items.last().delay)
+        } finally {
+            acknowledge.complete(Unit)
+            scope.cancel()
+        }
+    }
+
+    @Test fun manualTestTimeoutStopsIndicatorAndStillAcceptsLateResults() = runBlocking {
+        val timestamp = Instant.now().epochSecond
+        var live = snapshot(delay = 0, delayTime = 0)
+        val stored = """{"coreIdentity":1234,"groups":{"Auto":{"Example/日本":88}}}"""
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/delay" -> apiSuccess("{}", "policy.delay_requested")
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val vm = PolicyViewModel(
+            PolicyRepository(ModuleApiClient(transport, scope)),
+            scope,
+            PolicyDelayStore({ stored }, {}),
+            manualTestTimeoutMillis = 80,
+        )
+        fun PolicyState.autoDelay() = snapshot!!.groups.last().items.single().delay
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+            vm.delay("Auto")
+            withTimeout(5_000) { vm.state.first { !it.operating && it.isTesting("Auto") } }
+            val timedOut = withTimeout(5_000) {
+                vm.state.first { it.noticeId > 0 && it.noticeIsError && !it.isTesting("Auto") }
+            }
+            assertEquals(88, timedOut.autoDelay())
+
+            live = snapshot(delay = 44, delayTime = timestamp + 5)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val late = withTimeout(5_000) {
+                vm.state.first { it.autoDelay() == 44 && it.manualTests.isEmpty() }
+            }
+            assertFalse(late.isTesting("Auto"))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun failedResultClearsPreviousDelayAndEndsManualTest() = runBlocking {
+        val timestamp = Instant.now().epochSecond
+        var live = snapshot(delay = 80, delayTime = timestamp - 5)
+        val stored = """{"coreIdentity":1234,"groups":{"Auto":{"Example/日本":80}}}"""
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/delay" -> apiSuccess("{}", "policy.delay_requested")
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val vm = PolicyViewModel(
+            PolicyRepository(ModuleApiClient(transport, scope)),
+            scope,
+            PolicyDelayStore({ stored }, {}),
+            manualTestTimeoutMillis = 5_000,
+        )
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+            vm.delay("Auto")
+            withTimeout(5_000) { vm.state.first { !it.operating && it.isTesting("Auto") } }
+            live = snapshot(delay = 0, delayTime = 0)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val failed = withTimeout(5_000) {
+                vm.state.first { !it.isTesting("Auto") && it.snapshot!!.groups.last().items.single().delay == 0 }
+            }
+            assertTrue(failed.manualTests.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun unchangedFailedMembersFinishIndicatorWithoutTimeoutNotice() = runBlocking {
+        val timestamp = Instant.now().epochSecond
+        var live = snapshot(delay = 0, delayTime = 0)
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/delay" -> apiSuccess("{}", "policy.delay_requested")
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val vm = PolicyViewModel(
+            PolicyRepository(ModuleApiClient(transport, scope)),
+            scope,
+            manualTestTimeoutMillis = 5_000,
+        )
+        fun PolicyState.workDelays() = snapshot!!.groups.first().items.map { it.delay }
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+            vm.delay("Work / 组")
+            withTimeout(5_000) { vm.state.first { !it.operating && it.isTesting("Work / 组") } }
+
+            live = snapshot(directDelay = 20, delay = 0, delayTime = timestamp + 5)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val settled = withTimeout(5_000) {
+                vm.state.first { !it.isTesting("Work / 组") && it.workDelays() == listOf(20, 0) }
+            }
+            assertEquals(0L, settled.noticeId)
+
+            live = snapshot(directDelay = 20, delay = 31, delayTime = timestamp + 6)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val late = withTimeout(5_000) {
+                vm.state.first { it.workDelays() == listOf(20, 31) && it.manualTests.isEmpty() }
+            }
+            assertFalse(late.isTesting("Work / 组"))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun manualDelaysSurviveReopeningAndAreNotReusedForAnotherCore() = runBlocking {

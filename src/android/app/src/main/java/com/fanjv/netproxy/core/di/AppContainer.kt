@@ -32,10 +32,10 @@ internal class AppContainer(context: Context) {
         java.io.File(appContext.filesDir, "config_backups")
     )
     val nodeRepository = NodeRepository(apiClient)
-    val subscriptionRepository = SubscriptionRepository(apiClient)
     val configRepository = ConfigRepository(apiClient,
         awaitPendingWrites = configurationWrites::await,
         backup = configBackupStore::record)
+    val subscriptionRepository = SubscriptionRepository(apiClient, configRepository)
     val policyRepository = PolicyRepository(apiClient, configRepository)
     val policyDelayStore = PolicyDelayStore(appContext.getSharedPreferences("policy_delays", Context.MODE_PRIVATE))
     val appPolicyRepository = AppPolicyRepository(configRepository)

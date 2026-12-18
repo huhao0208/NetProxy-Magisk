@@ -1,11 +1,16 @@
 package com.fanjv.netproxy.feature.catalog.data
 
 import com.fanjv.netproxy.core.api.ModuleApiClient
+import com.fanjv.netproxy.core.config.ConfigRepository
+import com.fanjv.netproxy.core.config.parsePolicySection
 import com.fanjv.netproxy.feature.catalog.model.*
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.flow.map
 
-internal class SubscriptionRepository(private val client: ModuleApiClient) {
+internal class SubscriptionRepository(
+    private val client: ModuleApiClient,
+    private val config: ConfigRepository? = null,
+) {
     suspend fun list(): List<CatalogGroupSummary> = client.read("/subscriptions")
     fun observe() = client.observe(setOf("subscriptions")).map { result -> result.mapCatching { events ->
         events.getValue("subscriptions").decode<List<CatalogGroupSummary>>()
@@ -27,6 +32,22 @@ internal class SubscriptionRepository(private val client: ModuleApiClient) {
         client.delete("/subscriptions/$id", if (replacementGroupId.isBlank()) emptyMap() else mapOf("replacement_group_id" to replacementGroupId))
     }
     suspend fun history(id: String): List<SubscriptionHistoryEntry> = client.read("/subscriptions/$id/history")
+
+    suspend fun selection(): SubscriptionSelection {
+        val config = config ?: return SubscriptionSelection()
+        val snapshot = config.readSnapshot("singbox/outbounds")
+        return subscriptionSelection(parsePolicySection(snapshot.content, "outbounds"))
+    }
+
+    suspend fun activate(providerTag: String?): SubscriptionSelection {
+        val config = checkNotNull(config) { "当前版本不支持切换订阅" }
+        val snapshot = config.readSnapshot("singbox/outbounds")
+        val outbounds = parsePolicySection(snapshot.content, "outbounds")
+        val updated = applySubscriptionSelection(outbounds, providerTag)
+        val content = buildJsonObject { put("outbounds", JsonArray(updated)) }.toString()
+        config.apply("singbox/outbounds", content, snapshot.revision)
+        return subscriptionSelection(updated)
+    }
 }
 
 internal fun subscriptionEditBody(original: SubscriptionEditorState, updated: SubscriptionDraft): JsonObject {

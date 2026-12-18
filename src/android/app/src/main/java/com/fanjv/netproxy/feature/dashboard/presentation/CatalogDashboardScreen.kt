@@ -1,5 +1,13 @@
 package com.fanjv.netproxy.feature.dashboard.presentation
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,15 +40,21 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.di.netProxyViewModel
+import com.fanjv.netproxy.core.ui.UiText
 import com.fanjv.netproxy.core.ui.component.ACard
 import com.fanjv.netproxy.core.ui.component.AIconBox
 import com.fanjv.netproxy.core.ui.component.APill
@@ -65,6 +80,8 @@ import com.fanjv.netproxy.core.ui.formatBytes
 import com.fanjv.netproxy.core.ui.resolve
 import com.fanjv.netproxy.core.ui.theme.appColors
 import com.fanjv.netproxy.feature.catalog.model.CatalogGroupSummary
+import com.fanjv.netproxy.feature.catalog.data.SubscriptionSelection
+import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionPickerSheet
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionsViewModel
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.formatDate
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyViewModel
@@ -96,6 +113,7 @@ internal fun CatalogDashboardScreen(
     val selectMain = LocalSelectMainDestination.current
     val p = appColors()
     val snackbarHostState = rememberAppSnackbarHostState()
+    var showSubscriptionPicker by remember { mutableStateOf(false) }
 
     LifecycleResumeEffect(subscriptionsViewModel, isActive) {
         if (isActive) subscriptionsViewModel.refresh(silent = true)
@@ -108,6 +126,14 @@ internal fun CatalogDashboardScreen(
         isError = false,
         hostState = snackbarHostState,
         onConsumed = viewModel::clearNotice,
+    )
+    val subscriptionNotice = if (subscriptions.error !is UiText.Empty) subscriptions.error else subscriptions.notice
+    SnackbarNoticeEffect(
+        eventId = subscriptions.noticeId,
+        message = subscriptionNotice.resolve(),
+        isError = subscriptions.error !is UiText.Empty,
+        hostState = snackbarHostState,
+        onConsumed = subscriptionsViewModel::clearNotice,
     )
 
     val groups = policyState.snapshot?.groups.orEmpty()
@@ -124,14 +150,19 @@ internal fun CatalogDashboardScreen(
     val protocol = selectedMember?.type?.uppercase().orEmpty()
     val delay = selectedMember?.delay ?: 0
 
+    val initializing = state.isInitializing
     val moduleAvailable = state.connected
-    val failed = moduleAvailable && (state.serviceState == "failed" || state.serviceError.isNotBlank())
-    val running = moduleAvailable && state.isReady
+    val failed = !initializing && moduleAvailable &&
+        (state.serviceState == "failed" || state.serviceError.isNotBlank())
+    val running = !initializing && moduleAvailable && state.isReady
     val starting = moduleAvailable && state.isStarting
     val stopping = moduleAvailable && state.isStopping
 
-    val statusLabel = stringResource(if (failed || !moduleAvailable) R.string.a_need_attention else R.string.a_proxy_status)
+    val statusLabel = stringResource(
+        if (!initializing && (failed || !moduleAvailable)) R.string.a_need_attention else R.string.a_proxy_status
+    )
     val statusPill: Pair<String, PillTone> = when {
+        initializing -> stringResource(R.string.module_connecting) to PillTone.Blue
         !moduleAvailable -> stringResource(R.string.a_need_attention) to PillTone.Red
         failed -> stringResource(R.string.a_config_error) to PillTone.Red
         running -> stringResource(R.string.a_running) to PillTone.Green
@@ -140,8 +171,9 @@ internal fun CatalogDashboardScreen(
         else -> stringResource(R.string.a_disconnected) to PillTone.Neutral
     }
 
-    val sub = subscriptions.groups.firstOrNull { it.type == "subscription" }
-        ?: subscriptions.groups.firstOrNull()
+    val activeSubscription = subscriptions.groups.firstOrNull {
+        it.type == "subscription" && subscriptions.selection.isActive(it.runtimeTag)
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -169,21 +201,33 @@ internal fun CatalogDashboardScreen(
                 item(key = "hero") {
                     HeroCard(
                         nodeName = when {
+                            initializing -> stringResource(R.string.a_loading_status)
                             moduleAvailable && !failed -> nodeName
                             moduleAvailable -> stringResource(R.string.a_config_cannot_apply)
                             else -> stringResource(R.string.app_name)
                         },
-                        protocol = protocol,
-                        delay = delay,
+                        protocol = if (initializing) "" else protocol,
+                        delay = if (initializing) 0 else delay,
                         statusLabel = statusLabel,
                         pillText = statusPill.first,
                         pillTone = statusPill.second,
                         running = running,
-                        enabled = if (moduleAvailable) state.canToggleService else true,
-                        uptime = formatClock(state.uptimeSeconds),
-                        download = if (running) formatRateText(state.downloadBytesPerSecond) else "0 B/s",
-                        upload = if (running) formatRateText(state.uploadBytesPerSecond) else "0 B/s",
-                        broken = failed || !moduleAvailable,
+                        starting = starting,
+                        connecting = initializing,
+                        transitioning = starting || stopping || initializing,
+                        pulseStatus = running || starting || stopping || initializing,
+                        animationsActive = isActive,
+                        enabled = when {
+                            initializing -> false
+                            moduleAvailable -> state.canToggleService
+                            else -> true
+                        },
+                        uptime = if (initializing) "--" else formatClock(state.uptimeSeconds),
+                        download = if (initializing) "--"
+                        else if (running) formatRateText(state.downloadBytesPerSecond) else "0 B/s",
+                        upload = if (initializing) "--"
+                        else if (running) formatRateText(state.uploadBytesPerSecond) else "0 B/s",
+                        broken = !initializing && (failed || !moduleAvailable),
                         onToggle = {
                             when {
                                 !moduleAvailable -> onReconnect()
@@ -194,7 +238,7 @@ internal fun CatalogDashboardScreen(
                     )
                 }
 
-                if (!moduleAvailable || failed) {
+                if (!initializing && (!moduleAvailable || failed)) {
                     item(key = "warning") {
                         ACard(container = p.redSoft) {
                             Column {
@@ -240,106 +284,109 @@ internal fun CatalogDashboardScreen(
                     }
                 }
 
-                item(key = "speed") {
-                    val uploadSamples = remember(state.trafficSamples) {
-                        state.trafficSamples.map { it.uploadBytesPerSecond }
-                    }
-                    val downloadSamples = remember(state.trafficSamples) {
-                        state.trafficSamples.map { it.downloadBytesPerSecond }
-                    }
-                    ACard {
-                        Column {
-                            ASectionTitle(
-                                icon = Icons.Rounded.Speed,
-                                title = stringResource(R.string.a_network_speed),
-                                trailing = {
-                                    Text(
-                                        text = stringResource(R.string.a_realtime),
-                                        style = TextStyle(fontSize = 11.sp),
-                                        color = p.muted,
+                if (!initializing) {
+                    item(key = "speed") {
+                        val uploadSamples = remember(state.trafficSamples) {
+                            state.trafficSamples.map { it.uploadBytesPerSecond }
+                        }
+                        val downloadSamples = remember(state.trafficSamples) {
+                            state.trafficSamples.map { it.downloadBytesPerSecond }
+                        }
+                        ACard {
+                            Column {
+                                ASectionTitle(
+                                    icon = Icons.Rounded.Speed,
+                                    title = stringResource(R.string.a_network_speed),
+                                    trailing = {
+                                        Text(
+                                            text = stringResource(R.string.a_realtime),
+                                            style = TextStyle(fontSize = 11.sp),
+                                            color = p.muted,
+                                        )
+                                    },
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SpeedBox(
+                                        modifier = Modifier.weight(1f),
+                                        label = "↑ " + stringResource(R.string.dashboard_upload),
+                                        total = stringResource(
+                                            R.string.a_upload_total,
+                                            formatBytes(state.uploadTotal),
+                                        ),
+                                        bytesPerSecond = if (running) state.uploadBytesPerSecond else 0L,
+                                        samples = uploadSamples,
+                                        color = Color(0xFF7B8DF2),
                                     )
-                                },
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SpeedBox(
-                                    modifier = Modifier.weight(1f),
-                                    label = "↑ " + stringResource(R.string.dashboard_upload),
-                                    total = stringResource(
-                                        R.string.a_upload_total,
-                                        formatBytes(state.uploadTotal),
-                                    ),
-                                    bytesPerSecond = if (running) state.uploadBytesPerSecond else 0L,
-                                    samples = uploadSamples,
-                                    color = Color(0xFF7B8DF2),
-                                )
-                                SpeedBox(
-                                    modifier = Modifier.weight(1f),
-                                    label = "↓ " + stringResource(R.string.dashboard_download),
-                                    total = stringResource(
-                                        R.string.a_download_total,
-                                        formatBytes(state.downloadTotal),
-                                    ),
-                                    bytesPerSecond = if (running) state.downloadBytesPerSecond else 0L,
-                                    samples = downloadSamples,
-                                    color = Color(0xFF4F8CFF),
-                                )
+                                    SpeedBox(
+                                        modifier = Modifier.weight(1f),
+                                        label = "↓ " + stringResource(R.string.dashboard_download),
+                                        total = stringResource(
+                                            R.string.a_download_total,
+                                            formatBytes(state.downloadTotal),
+                                        ),
+                                        bytesPerSecond = if (running) state.downloadBytesPerSecond else 0L,
+                                        samples = downloadSamples,
+                                        color = Color(0xFF4F8CFF),
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                item(key = "mode") {
-                    ModeCard(
-                        currentMode = state.outboundMode,
-                        availableModes = state.availableOutboundModes,
-                        enabled = moduleAvailable && !state.loading,
-                        onMode = viewModel::setMode,
-                    )
-                }
+                    item(key = "mode") {
+                        ModeCard(
+                            currentMode = state.outboundMode,
+                            availableModes = state.availableOutboundModes,
+                            enabled = moduleAvailable && !state.loading,
+                            onMode = viewModel::setMode,
+                        )
+                    }
 
-                item(key = "subscription") {
-                    SubscriptionMiniCard(
-                        subscription = sub,
-                        onClick = { selectMain?.invoke(AppDestination.Subscriptions) },
-                    )
-                }
+                    item(key = "subscription") {
+                        SubscriptionMiniCard(
+                            subscription = activeSubscription,
+                            selection = subscriptions.selection,
+                            onClick = { showSubscriptionPicker = true },
+                        )
+                    }
 
-                item(key = "protection") {
-                    ACard(
-                        container = if (p.dark) p.field else Color(0xFFF4F8FF),
-                        padding = PaddingValues(14.dp),
-                        onClick = { navigator.push(Route.Recovery) },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    item(key = "protection") {
+                        ACard(
+                            container = if (p.dark) p.field else Color(0xFFF4F8FF),
+                            padding = PaddingValues(14.dp),
+                            onClick = { navigator.push(Route.Recovery) },
                         ) {
-                            AIconBox(
-                                icon = Icons.Rounded.Shield,
-                                size = 36.dp,
-                                iconSize = 18.dp,
-                                container = p.card,
-                                tint = p.accent,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(
-                                        if (failed) R.string.a_config_error else R.string.a_protection_on
-                                    ),
-                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750)),
-                                    color = if (failed) p.red else p.ink,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AIconBox(
+                                    icon = Icons.Rounded.Shield,
+                                    size = 36.dp,
+                                    iconSize = 18.dp,
+                                    container = p.card,
+                                    tint = p.accent,
                                 )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(
-                                        if (failed) R.string.a_home_broken_sub else R.string.a_protection_sub
-                                    ),
-                                    style = TextStyle(fontSize = 10.sp),
-                                    color = p.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(
+                                            if (failed) R.string.a_config_error else R.string.a_protection_on
+                                        ),
+                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight(750)),
+                                        color = if (failed) p.red else p.ink,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(
+                                            if (failed) R.string.a_home_broken_sub else R.string.a_protection_sub
+                                        ),
+                                        style = TextStyle(fontSize = 10.sp),
+                                        color = p.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
@@ -352,6 +399,16 @@ internal fun CatalogDashboardScreen(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp, start = 16.dp, end = 16.dp),
         )
     }
+    SubscriptionPickerSheet(
+        show = showSubscriptionPicker,
+        groups = subscriptions.groups,
+        selection = subscriptions.selection,
+        busy = subscriptions.operation.isNotEmpty(),
+        onDismissRequest = { showSubscriptionPicker = false },
+        onActivateAll = subscriptionsViewModel::activateAll,
+        onActivate = subscriptionsViewModel::activate,
+        onManage = { selectMain?.invoke(AppDestination.Subscriptions) },
+    )
 }
 
 @Composable
@@ -363,6 +420,11 @@ private fun HeroCard(
     pillText: String,
     pillTone: PillTone,
     running: Boolean,
+    starting: Boolean,
+    connecting: Boolean,
+    transitioning: Boolean,
+    pulseStatus: Boolean,
+    animationsActive: Boolean,
     enabled: Boolean,
     uptime: String,
     download: String,
@@ -371,6 +433,8 @@ private fun HeroCard(
     onToggle: () -> Unit,
 ) {
     val p = appColors()
+    val breath = rememberBreath(running && animationsActive)
+    val spin = rememberSpin(transitioning && animationsActive)
     ACard(padding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 184.dp)) {
             Box(
@@ -378,6 +442,12 @@ private fun HeroCard(
                     .align(Alignment.BottomEnd)
                     .padding(end = 8.dp, bottom = 14.dp)
                     .size(96.dp)
+                    .graphicsLayer {
+                        val value = breath?.value ?: 0f
+                        scaleX = 1f + 0.06f * value
+                        scaleY = 1f + 0.06f * value
+                        alpha = 0.72f + 0.28f * value
+                    }
                     .clip(RoundedCornerShape(42.dp))
                     .background(p.accent.copy(alpha = if (p.dark) 0.18f else 0.09f)),
             )
@@ -393,7 +463,12 @@ private fun HeroCard(
                         style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight(750)),
                         color = p.ink,
                     )
-                    APill(text = pillText, tone = pillTone, showDot = pillTone != PillTone.Neutral)
+                    APill(
+                        text = pillText,
+                        tone = pillTone,
+                        showDot = pillTone != PillTone.Neutral,
+                        pulseDot = pulseStatus && animationsActive,
+                    )
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -410,14 +485,16 @@ private fun HeroCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            if (protocol.isNotBlank()) {
-                                HeroChip(protocol)
-                            }
-                            HeroChip(if (delay > 0) "$delay ms" else stringResource(R.string.a_unknown))
-                            if (delay in 1..80) {
-                                HeroChip(stringResource(R.string.a_filter_low))
+                        if (!connecting) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (protocol.isNotBlank()) {
+                                    HeroChip(protocol)
+                                }
+                                HeroChip(if (delay > 0) "$delay ms" else stringResource(R.string.a_unknown))
+                                if (delay in 1..80) {
+                                    HeroChip(stringResource(R.string.a_filter_low))
+                                }
                             }
                         }
                     }
@@ -427,19 +504,31 @@ private fun HeroCard(
                             .size(68.dp)
                             .clip(CircleShape)
                             .background(
-                                if (running) p.accent else if (broken) p.red else p.switchOff
+                                when {
+                                    broken -> p.red
+                                    connecting || running || starting -> p.accent
+                                    else -> p.switchOff
+                                }
                             )
                             .clickable(enabled = enabled, onClick = onToggle),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = when {
-                                broken -> Icons.Rounded.Refresh
+                                transitioning || broken -> Icons.Rounded.Refresh
                                 running -> Icons.Rounded.Pause
                                 else -> Icons.Rounded.PlayArrow
                             },
                             contentDescription = null,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier
+                                .size(26.dp)
+                                .then(
+                                    if (transitioning && spin != null) {
+                                        Modifier.graphicsLayer { rotationZ = spin.value }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                             tint = Color.White,
                         )
                     }
@@ -453,6 +542,36 @@ private fun HeroCard(
             }
         }
     }
+}
+
+@Composable
+private fun rememberBreath(active: Boolean): State<Float>? {
+    if (!active) return null
+    val transition = rememberInfiniteTransition(label = "heroGlow")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "heroGlowValue",
+    )
+}
+
+@Composable
+private fun rememberSpin(active: Boolean): State<Float>? {
+    if (!active) return null
+    val transition = rememberInfiniteTransition(label = "heroTransitionSpin")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "heroTransitionSpinAngle",
+    )
 }
 
 @Composable
@@ -559,6 +678,7 @@ private fun ModeCard(
             "Rule" -> Triple(value, Icons.Rounded.AltRoute, stringResource(R.string.a_mode_rule))
             "Proxy" -> Triple(value, Icons.Rounded.Public, stringResource(R.string.a_mode_proxy))
             "Direct" -> Triple(value, Icons.Rounded.Wifi, stringResource(R.string.a_mode_direct))
+            "RuleAllowAds" -> Triple(value, Icons.Rounded.AltRoute, stringResource(R.string.a_mode_rule_allow_ads))
             else -> Triple(value, Icons.Rounded.AltRoute, value)
         }
     }
@@ -566,6 +686,7 @@ private fun ModeCard(
         "Rule" -> stringResource(R.string.a_mode_rule_hint)
         "Proxy" -> stringResource(R.string.a_mode_proxy_hint)
         "Direct" -> stringResource(R.string.a_mode_direct_hint)
+        "RuleAllowAds" -> stringResource(R.string.a_mode_rule_allow_ads_hint)
         else -> stringResource(R.string.dashboard_mode_unknown)
     }
     ACard {
@@ -582,12 +703,19 @@ private fun ModeCard(
                 modes.forEach { (value, icon, label) ->
                     val selected = currentMode == value
                     val clickable = enabled && value in availableModes
+                    val selectedFraction by animateFloatAsState(
+                        targetValue = if (selected) 1f else 0f,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        label = "modeChipSelection",
+                    )
+                    val background = lerp(p.field, p.accent, selectedFraction)
+                    val foreground = lerp(p.muted, Color.White, selectedFraction)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 56.dp)
                             .clip(RoundedCornerShape(15.dp))
-                            .background(if (selected) p.accent else p.field)
+                            .background(background)
                             .clickable(enabled = clickable) { onMode(value) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -596,14 +724,20 @@ private fun ModeCard(
                             imageVector = icon,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = if (selected) Color.White else p.muted,
+                            tint = foreground,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = label,
-                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(700)),
-                            color = if (selected) Color.White else p.muted,
-                            maxLines = 1,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight(700),
+                                lineHeight = 14.sp,
+                            ),
+                            color = foreground,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -622,12 +756,17 @@ private fun ModeCard(
 @Composable
 private fun SubscriptionMiniCard(
     subscription: CatalogGroupSummary?,
+    selection: SubscriptionSelection,
     onClick: () -> Unit,
 ) {
     val p = appColors()
-    val title = subscription?.let { group ->
-        group.profileTitle.takeIf { it.isNotBlank() } ?: group.name
-    } ?: stringResource(R.string.a_subscription_none)
+    val title = when {
+        subscription != null -> subscription.profileTitle.takeIf { it.isNotBlank() } ?: subscription.name
+        selection.mode == SubscriptionSelection.Mode.All -> stringResource(R.string.subscription_all)
+        selection.mode == SubscriptionSelection.Mode.Provider && selection.provider.isNotBlank() -> selection.provider
+        selection.mode == SubscriptionSelection.Mode.Custom -> stringResource(R.string.subscription_custom)
+        else -> stringResource(R.string.a_subscription_none)
+    }
     val updatedAt = subscription?.let { it.lastSuccessAt.ifBlank { it.updatedAt } }.orEmpty()
     ACard(onClick = onClick) {
         Column {
@@ -686,7 +825,7 @@ private fun SubscriptionMiniCard(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = stringResource(R.string.a_subscription_manage) + " ›",
+                    text = stringResource(R.string.subscription_switch) + " ›",
                     style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
                     color = p.accent,
                 )

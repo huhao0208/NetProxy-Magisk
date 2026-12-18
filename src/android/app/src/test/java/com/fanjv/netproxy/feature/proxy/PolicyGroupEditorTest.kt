@@ -6,13 +6,17 @@ import com.fanjv.netproxy.core.api.ModuleHttpResponse
 import com.fanjv.netproxy.core.api.TestApiTransport
 import com.fanjv.netproxy.core.api.apiSuccess
 import com.fanjv.netproxy.feature.proxy.data.PolicyGroupDocument
+import com.fanjv.netproxy.feature.proxy.data.PolicyGroupDraft
 import com.fanjv.netproxy.feature.proxy.data.PolicyRepository
 import com.fanjv.netproxy.core.config.parsePolicySection
 import com.fanjv.netproxy.core.config.text
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyGroupEditorViewModel
+import com.fanjv.netproxy.feature.proxy.presentation.PolicyEditorState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
@@ -123,7 +127,8 @@ class PolicyGroupEditorTest {
                     else -> error("Unexpected target")
                 }
                 "/subscriptions" -> apiSuccess(
-                    """[{"id":"default","name":"Local","type":"local","node_count":2,"runtime_tag":"Local"}]"""
+                    """[{"id":"default","name":"Local","type":"local","node_count":2,"runtime_tag":"Local"},""" +
+                        """{"id":"empty","name":"Empty","type":"subscription","node_count":0,"runtime_tag":"Empty"}]"""
                 )
                 else -> error("Unexpected request")
             }
@@ -131,7 +136,17 @@ class PolicyGroupEditorTest {
         val repository = PolicyRepository(client)
         val document = repository.openEditor(null)
         assertEquals(listOf("direct", "Proxy", "block", "WireGuard"), document.memberTags)
-        assertEquals(listOf("native", "Local"), document.providerChoices)
+        assertEquals(document.memberTags, document.memberOptions.map { it.tag })
+        assertEquals("endpoint", document.memberOptions.last().source)
+        assertEquals("selector", document.memberOptions[1].type)
+        assertEquals(listOf("native", "Local", "Empty"), document.providerChoices)
+        assertEquals(listOf("native", "Local", "Empty"), document.providerOptions.map { it.tag })
+        assertEquals("provider", document.providerOptions.first().type)
+        assertTrue(document.providerOptions.first().nodeCount == null)
+        assertEquals("local", document.providerOptions[1].type)
+        assertEquals(2, document.providerOptions[1].nodeCount)
+        assertEquals("subscription", document.providerOptions.last().type)
+        assertEquals(0, document.providerOptions.last().nodeCount)
         repository.saveGroup(document, document.initial.copy(tag = "Auto", type = "urltest",
             outbounds = listOf("direct"), testInterval = "3m"))
         assertEquals(1, writes)
@@ -299,8 +314,138 @@ class PolicyGroupEditorTest {
         }
     }
 
-    private fun configResponse(content: String) =
-        apiSuccess("""{"revision":"r1","content":${JsonPrimitive(content)}}""")
+    @Test fun reloadEditorDropsConflictedDraftAndLoadsLatestConfiguration() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        var outboundReads = 0
+        val latest = """
+            {"outbounds":[{"type":"direct","tag":"direct"},
+              {"type":"selector","tag":"Proxy","outbounds":["direct","block"],"default":"block"},
+              {"type":"block","tag":"block"}]}
+        """.trimIndent()
+        val client = ModuleApiClient(TestApiTransport { request ->
+            when {
+                request.mutation -> ModuleHttpResponse(
+                    409,
+                    """{"schema":1,"ok":false,"code":"config.conflict","message":"Reload","data":null}""",
+                )
+                request.path == "/subscriptions" -> apiSuccess("[]")
+                request.target == "singbox/outbounds" -> {
+                    outboundReads++
+                    if (outboundReads == 1) configResponse(source)
+                    else configResponse(latest, revision = "r2")
+                }
+                else -> configResponse("{}")
+            }
+        }, scope)
+        val vm = PolicyGroupEditorViewModel(PolicyRepository(client), scope)
+        try {
+            vm.openEditor("Proxy")
+            withTimeout(5_000) { vm.editor.first { it?.loading == false } }
+            vm.changeGroupDraft { it.copy(addAuto = true) }
+            vm.saveEditor()
+            withTimeout(5_000) { vm.editor.first { it?.conflict == true } }
+
+            vm.reloadEditor()
+            val state = withTimeout(5_000) {
+                vm.editor.first { it?.loading == false && it.document?.revision == "r2" }
+            }!!
+            assertEquals("r2", state.document?.revision)
+            assertEquals("block", state.draft?.defaultMember)
+            assertEquals(listOf("direct", "block"), state.draft?.outbounds)
+            assertFalse(state.conflict)
+            assertEquals(2, outboundReads)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun invalidDefaultMemberBlocksSavingUntilItIsClearedOrReplaced() {
+        val original = parsePolicySection(source, "outbounds")
+        val document = PolicyGroupDocument(original, "r1", "Proxy", listOf("direct", "Proxy", "block"), emptyList())
+        val invalid = document.initial.copy(outbounds = listOf("block"), defaultMember = "direct")
+        val state = PolicyEditorState("Proxy", document, invalid, loading = false)
+        assertFalse(state.canSave)
+        assertTrue(state.copy(draft = invalid.copy(defaultMember = "")).canSave)
+        assertTrue(state.copy(draft = invalid.copy(defaultMember = "block")).canSave)
+        assertTrue(runCatching { document.updated(invalid) }.exceptionOrNull() is IllegalArgumentException)
+
+        val newGroup = PolicyEditorState(
+            originalTag = null,
+            document = PolicyGroupDocument(original, "r1", null, listOf("direct", "Proxy", "block"), emptyList()),
+            draft = PolicyGroupDraft(tag = "Work", outbounds = listOf("direct")),
+            loading = false,
+        )
+        assertTrue(newGroup.canSave)
+    }
+
+    @Test fun providerQualifiedDefaultStaysValidWhileItsSourceIsPresent() {
+        val original = parsePolicySection("""
+            {"outbounds":[{"type":"selector","tag":"Work","outbounds":["direct"],"providers":["Local"],"default":"Local/HK"}]}
+        """.trimIndent(), "outbounds")
+        val document = PolicyGroupDocument(original, "r1", "Work", listOf("direct", "Work"), listOf("Local"))
+        val draft = document.initial
+        assertTrue(draft.isDefaultValid())
+        val state = PolicyEditorState("Work", document, draft.copy(include = "HK"), loading = false)
+        assertTrue(state.canSave)
+
+        val updated = parsePolicySection(document.updated(draft.copy(include = "HK")), "outbounds").single()
+        assertEquals(JsonPrimitive("Local/HK"), updated["default"])
+        assertEquals(JsonPrimitive("HK"), updated["include"])
+
+        val withoutSource = draft.copy(providers = emptyList())
+        assertFalse(withoutSource.isDefaultValid())
+        assertFalse(state.copy(draft = withoutSource).canSave)
+        assertTrue(runCatching { document.updated(withoutSource) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(withoutSource.copy(useAll = true).isDefaultValid())
+        assertTrue(withoutSource.copy(outbounds = listOf("Local/HK")).isDefaultValid())
+    }
+
+    @Test fun switchingGroupsCancelsThePreviousLoad() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        var outboundReads = 0
+        val workSource = """
+            {"outbounds":[{"type":"direct","tag":"direct"},
+              {"type":"selector","tag":"Work","outbounds":["direct"]},
+              {"type":"block","tag":"block"}]}
+        """.trimIndent()
+        val client = ModuleApiClient(TestApiTransport { request ->
+            when {
+                request.path == "/subscriptions" -> apiSuccess("[]")
+                request.target == "singbox/outbounds" -> {
+                    val read = ++outboundReads
+                    if (read == 1) {
+                        firstStarted.complete(Unit)
+                        releaseFirst.await()
+                        configResponse(source)
+                    } else {
+                        configResponse(workSource)
+                    }
+                }
+                else -> configResponse("{}")
+            }
+        }, scope)
+        val vm = PolicyGroupEditorViewModel(PolicyRepository(client), scope)
+        try {
+            vm.openEditor("Proxy")
+            firstStarted.await()
+            vm.openEditor("Work")
+            val state = withTimeout(5_000) {
+                vm.editor.first { it?.originalTag == "Work" && it.loading == false }
+            }!!
+            assertEquals("Work", state.originalTag)
+            releaseFirst.complete(Unit)
+            delay(50)
+            assertEquals("Work", vm.editor.value?.originalTag)
+            assertEquals("Work", vm.editor.value?.draft?.tag)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun configResponse(content: String, revision: String = "r1") =
+        apiSuccess("""{"revision":"$revision","content":${JsonPrimitive(content)}}""")
 
     private val source = """
         {"outbounds":[{"type":"direct","tag":"direct"},

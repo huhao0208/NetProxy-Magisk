@@ -11,6 +11,7 @@ import com.fanjv.netproxy.feature.proxy.data.PolicyRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +25,26 @@ internal class PolicyGroupEditorViewModel(
 ) : ViewModel(scope) {
     private val editState = MutableStateFlow<PolicyEditorState?>(null)
     val editor = editState.asStateFlow()
+    private var loadJob: Job? = null
 
     fun openEditor(tag: String?) {
-        if (editState.value?.let { it.loading || it.document != null || it.saved } == true) return
+        val current = editState.value
+        if (current != null && current.originalTag == tag &&
+            !current.saved && !current.deleted &&
+            (current.loading || current.document != null)
+        ) return
+        load(tag)
+    }
+
+    fun reloadEditor() {
+        val current = editState.value ?: return
+        load(current.originalTag)
+    }
+
+    private fun load(tag: String?) {
+        loadJob?.cancel()
         editState.value = PolicyEditorState(tag)
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val document = repository.openEditor(tag)
                 ensureActive()
@@ -103,7 +119,7 @@ internal data class PolicyEditorState(
     val deleted: Boolean = false,
     val error: UiText = UiText.Empty,
 ) {
-    val canDelete: Boolean get() = originalTag != null && !loading && !saving && !conflict && !deleted
+    val canDelete: Boolean get() = originalTag != null && document != null && !loading && !saving && !conflict && !deleted
 
     val canSave: Boolean get() {
         val value = draft ?: return false
@@ -113,6 +129,7 @@ internal data class PolicyEditorState(
             tag.isNotEmpty() && value.hasMembers && tag !in value.outbounds &&
             value.type in base.typeChoices &&
             (!value.addAuto || (value.type == "selector" && base.canAddAuto)) &&
+            value.isDefaultValid() &&
             (if (originalTag != null) value.tag == originalTag else tag !in base.memberTags)
     }
 }
