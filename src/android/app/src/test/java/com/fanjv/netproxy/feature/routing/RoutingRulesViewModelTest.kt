@@ -542,4 +542,40 @@ class RoutingRulesViewModelTest {
         vm.requestDelete(RuleIdentity(RuleTarget.Direct, 0))
         assertNull(vm.state.value.deleting)
     }
+
+    @Test fun disablingDnsSyncOrChangingToNonDomainFieldRemovesPairedDnsRule() = runBlocking {
+        val transport = Transport()
+        val vm = model(this, transport)
+        vm.refresh()
+        vm.loaded()
+
+        // 1. 新增域名规则（默认开启 DNS 同步），验证已生成配对 DNS 规则。
+        vm.add()
+        vm.updateDraft(RuleField.Domain, "sync-off.example")
+        vm.save()
+        val addedDoc = vm.saved().file.document!!
+        val identity = RuleIdentity(RuleTarget.Proxy, 1)
+        assertNotNull(addedDoc.pairedIndex(identity.index))
+
+        // 2. 编辑并关闭 DNS 同步，应移除配对的 DNS 规则。
+        vm.edit(identity)
+        assertTrue(vm.state.value.draft!!.syncDns)
+        vm.setSyncDns(false)
+        vm.save()
+        val unsyncedDoc = vm.saved().file.document!!
+        assertNull(unsyncedDoc.pairedIndex(identity.index))
+
+        // 3. 重新开启同步再把字段改为非域名类型（ip_cidr），同样应移除配对 DNS 规则。
+        vm.edit(identity)
+        vm.setSyncDns(true)
+        vm.save()
+        val resyncedDoc = vm.saved().file.document!!
+        assertNotNull(resyncedDoc.pairedIndex(identity.index))
+
+        vm.edit(identity)
+        vm.updateDraft(RuleField.IpCidr, "1.1.1.0/24")
+        vm.save()
+        val ipDoc = vm.saved().file.document!!
+        assertNull(ipDoc.pairedIndex(identity.index))
+    }
 }

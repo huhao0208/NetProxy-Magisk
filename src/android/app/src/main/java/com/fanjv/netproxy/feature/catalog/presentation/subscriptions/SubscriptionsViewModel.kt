@@ -42,6 +42,7 @@ internal class SubscriptionsViewModel(
     val state: StateFlow<SubscriptionsUiState> = _state.asStateFlow()
     private var visible = false
     private var loaded = false
+    private var selectionRefreshNeeded = false
     private var refreshJob: Job? = null
     private var selectionJob: Job? = null
     private var refreshGeneration = 0L
@@ -51,6 +52,7 @@ internal class SubscriptionsViewModel(
     fun setVisible(value: Boolean) {
         visible = value
         if (value) {
+            selectionRefreshNeeded = true
             refresh(silent = loaded)
             if (eventsJob?.isActive != true) eventsJob = viewModelScope.launch {
                 repository.observe().collect { result ->
@@ -60,8 +62,8 @@ internal class SubscriptionsViewModel(
                             refreshJob?.cancel()
                             _state.update { it.copy(groups = groups, loading = false, loadFailed = false) }
                             loaded = true
-                            // SSE 只推送订阅摘要，若刚才的 refresh 已被取消且尚未拿到订阅范围，需补拉 selection。
-                            if (_state.value.selection.mode == SubscriptionSelection.Mode.Unavailable) {
+                            // SSE 只推送订阅摘要，进入页面后即使缓存重放取消了 refresh，也要刷新最新 selection。
+                            if (selectionRefreshNeeded || _state.value.selection.mode == SubscriptionSelection.Mode.Unavailable) {
                                 refreshSelection()
                             }
                         },
@@ -88,6 +90,7 @@ internal class SubscriptionsViewModel(
                 val selection = repository.selection()
                 currentCoroutineContext().ensureActive()
                 if (request == selectionGeneration && _state.value.operation.isEmpty()) {
+                    selectionRefreshNeeded = false
                     _state.update { it.copy(selection = selection) }
                 }
             } catch (error: CancellationException) {
@@ -109,6 +112,7 @@ internal class SubscriptionsViewModel(
                 val selection = repository.selection()
                 currentCoroutineContext().ensureActive()
                 if (request == refreshGeneration) {
+                    selectionRefreshNeeded = false
                     _state.update {
                         it.copy(groups = groups, selection = selection, loading = false, loadFailed = false)
                     }

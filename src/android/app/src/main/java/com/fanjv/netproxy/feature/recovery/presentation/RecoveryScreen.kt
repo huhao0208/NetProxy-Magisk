@@ -69,9 +69,11 @@ import top.yukonga.miuix.kmp.basic.Text
 
 /** 备份与恢复：展示最近可用配置，并确认后恢复单项目标配置。 */
 @Composable
-internal fun RecoveryScreen(viewModel: RecoveryViewModel = netProxyViewModel()) {
+internal fun RecoveryScreen(
+    viewModel: RecoveryViewModel = netProxyViewModel(),
+    dashboard: CatalogDashboardViewModel = netProxyViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val dashboard: CatalogDashboardViewModel = netProxyViewModel()
     val dashboardState by dashboard.state.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val snackbar = rememberAppSnackbarHostState()

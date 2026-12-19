@@ -281,8 +281,9 @@ internal class RoutingRulesViewModel(
         }
         val document = requireNotNull(current.file.document)
         val rule = field.policyRule(draft.text, draft.policyTag ?: draft.target.tag)
+        val hasPairedDns = draft.index?.let(document::pairedIndex) != null
         val sync = draft.syncDns && field.isDomain && document.canSync(draft.index, rule)
-        apply(document.change(draft.index, rule, current.ruleInsertion(draft), sync))
+        apply(document.change(draft.index, rule, current.ruleInsertion(draft), sync = sync, removePairedDns = hasPairedDns && !sync))
     }
 
     fun delete() {

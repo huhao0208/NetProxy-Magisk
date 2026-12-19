@@ -59,22 +59,17 @@ internal fun SettingsScreen(
     val inbound by inboundViewModel.state.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(isActive, available) {
-        viewModel.setVisible(isActive && available)
-        onPauseOrDispose { if (isActive && available) viewModel.setVisible(false) }
-    }
-    LaunchedEffect(isActive, available) {
-        if (isActive && available) {
-            if (routing.rules.isEmpty() && !routing.isLoading) {
-                routingViewModel.refresh(discardDraft = false)
-            }
-            if (inbound.backend.isBlank() && !inbound.isLoading) {
-                inboundViewModel.refresh()
-            }
+        val active = isActive && available
+        viewModel.setVisible(active)
+        if (active) {
+            if (!routing.isLoading) routingViewModel.refresh(discardDraft = false)
+            if (!inbound.isLoading) inboundViewModel.refresh()
         }
+        onPauseOrDispose { if (active) viewModel.setVisible(false) }
     }
 
-    val wifiCount = settings.wifi.ssids.size.takeIf { it > 0 }
-            ?.let { stringResource(R.string.a_count_items, it) }
+    val wifiCount = settings.wifi.takeIf { it.enabled }?.ssids?.size?.takeIf { it > 0 }
+        ?.let { stringResource(R.string.a_count_items, it) }
     val routingCount = routing.rules.size.takeIf { it > 0 }
         ?.let { stringResource(R.string.a_count_items, it) }
     val inboundLabel = inbound.backend.takeIf { it.isNotBlank() }?.uppercase()

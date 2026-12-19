@@ -158,7 +158,13 @@ internal data class NativeRules(val root: JsonObject) {
         position.takeIf { it == queries.size || queries[it].isSetRule() }
     }
 
-    fun change(index: Int?, rule: JsonObject?, insertion: Int? = null, sync: Boolean = false): NativeRules {
+    fun change(
+        index: Int?,
+        rule: JsonObject?,
+        insertion: Int? = null,
+        sync: Boolean = false,
+        removePairedDns: Boolean = false,
+    ): NativeRules {
         val updated = rules.toMutableList()
         val position = index ?: requireNotNull(insertion ?: automaticInsertion)
         if (index != null) updated.removeAt(index)
@@ -170,11 +176,11 @@ internal data class NativeRules(val root: JsonObject) {
         }
         val result = root.toMutableMap()
         result["route"] = JsonObject(route + ("rules" to JsonArray(updated)))
-        if (sync) {
+        val paired = index?.let(::pairedIndex)
+        if (sync || (removePairedDns && paired != null)) {
             val next = queries.toMutableList()
-            val paired = index?.let(::pairedIndex)
             if (paired != null) next.removeAt(paired)
-            if (rule != null && rule.policyRule()!!.second.field.isDomain) {
+            if (sync && rule != null && rule.policyRule()!!.second.field.isDomain) {
                 require(canSync(index, rule))
                 val placement = paired ?: editableIndices.firstNotNullOfOrNull {
                     if (it >= position) pairedIndex(it) else null

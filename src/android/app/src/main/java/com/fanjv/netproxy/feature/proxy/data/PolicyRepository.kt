@@ -69,6 +69,7 @@ internal fun PolicySnapshot.withRuntime(
                 if (active != null && active.tag == live.selected) selected = active.tag
                 member.copy(
                     delay = active?.let { displayDelay(configured.tag, it) } ?: 0,
+                    delayTime = active?.delayTime ?: 0L,
                     runtimeAvailable = active != null,
                 )
             }

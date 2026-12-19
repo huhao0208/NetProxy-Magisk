@@ -113,7 +113,7 @@ internal fun SubscriptionsScreen(
 
     val noticeText = if (state.error !is UiText.Empty) state.error else state.notice
     SnackbarNoticeEffect(
-        eventId = state.noticeId,
+        eventId = if (isActive) state.noticeId else 0L,
         message = noticeText.resolve(),
         isError = state.error !is UiText.Empty,
         hostState = snackbarHostState,
@@ -121,7 +121,7 @@ internal fun SubscriptionsScreen(
     )
     val nodeNotice = if (nodeState.error !is UiText.Empty) nodeState.error else nodeState.notice
     SnackbarNoticeEffect(
-        eventId = nodeState.noticeId,
+        eventId = if (isActive) nodeState.noticeId else 0L,
         message = nodeNotice.resolve(),
         isError = nodeState.error !is UiText.Empty,
         hostState = snackbarHostState,

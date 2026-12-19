@@ -293,7 +293,7 @@ private fun LazyListScope.ebpfForm(
     val shared = native.objectAt("shared")
     groupedCardSection("ebpf_core", { stringResource(R.string.ebpf_core_settings) }, listOf(
         CardItem("paths") {
-            val selected = if (local.flagAt("enabled") && shared.flagAt("enabled")) 2 else if (shared.flagAt("enabled")) 1 else 0
+            val selected = if (local.flagAt("enabled", true) && shared.flagAt("enabled")) 2 else if (shared.flagAt("enabled")) 1 else 0
             OverlayDropdownPreference(
                 title = stringResource(R.string.ebpf_data_paths),
                 items = listOf(stringResource(R.string.ebpf_data_paths_local), stringResource(R.string.ebpf_data_paths_shared), stringResource(R.string.ebpf_data_paths_both)),

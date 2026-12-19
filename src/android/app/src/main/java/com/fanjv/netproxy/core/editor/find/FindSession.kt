@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fanjv.netproxy.core.editor.EditorEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 某文档行内的一段匹配高亮：[startCol, endCol) + 所属匹配下标（画布据此区分当前匹配强调色）。 */
 data class FindSpan(val startCol: Int, val endCol: Int, val matchIndex: Int)
@@ -74,19 +76,47 @@ class FindSession internal constructor(private val engine: EditorEngine) {
     fun close() {
         visible = false
         replaceVisible = false
+        clearResult()
+    }
+
+    fun refresh() {
+        if (!visible || query.isEmpty()) {
+            clearResult()
+            return
+        }
+        applyResult(findAllMatches(engine.getText(), FindQuery(query, caseSensitive, wholeWord, useRegex)))
+    }
+
+    /** 异步重算匹配：大文本/正则扫描放后台线程，回主线程校验快照未变后再构建行内 spans 并发布。 */
+    suspend fun refreshAsync() {
+        if (!visible || query.isEmpty()) {
+            clearResult()
+            return
+        }
+        val version = engine.buffer.version
+        val q = query
+        val cs = caseSensitive
+        val ww = wholeWord
+        val rx = useRegex
+        val text = engine.getText()
+        val r = withContext(Dispatchers.Default) {
+            findAllMatches(text, FindQuery(q, cs, ww, rx))
+        }
+        if (!visible || engine.buffer.version != version ||
+            query != q || caseSensitive != cs || wholeWord != ww || useRegex != rx
+        ) {
+            return
+        }
+        applyResult(r)
+    }
+
+    private fun clearResult() {
         result = FindResult.Empty
         activeIndex = -1
         spansByLine = emptyMap()
     }
 
-    fun refresh() {
-        if (!visible || query.isEmpty()) {
-            result = FindResult.Empty
-            activeIndex = -1
-            spansByLine = emptyMap()
-            return
-        }
-        val r = findAllMatches(engine.getText(), FindQuery(query, caseSensitive, wholeWord, useRegex))
+    private fun applyResult(r: FindResult) {
         result = r
         spansByLine = buildSpans(r.matches)
         val ms = r.matches

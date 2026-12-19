@@ -4,6 +4,7 @@ package com.fanjv.netproxy.core.editor
 import com.fanjv.netproxy.core.editor.text.TextPosition
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -521,5 +522,30 @@ class EditorEngineTest {
         e.movePage(1, 3, extend = true)
         assertEquals(TextPosition(0, 2), e.selStart)
         assertEquals(TextPosition(3, 2), e.selEnd)
+    }
+
+    @Test
+    fun deleteSurroundingTextNoOpDoesNotMutateVersionOrUndo() {
+        val e = EditorEngine("abc")
+        e.setCursor(TextPosition(0, 0))
+        val versionBefore = e.buffer.version
+        e.deleteSurroundingText(before = 1, after = 0)
+        assertEquals(versionBefore, e.buffer.version)
+        assertFalse(e.canUndo)
+        assertEquals("abc", e.getText())
+    }
+
+    @Test
+    fun deleteSurroundingTextPreservesActiveSelection() {
+        val e = EditorEngine("abcdef")
+        e.setSelection(TextPosition(0, 2), TextPosition(0, 4)) // 选中 "cd"
+        e.deleteSurroundingText(before = 1, after = 1)        // 删掉 "b" 与 "e"
+        assertEquals("acdf", e.getText())
+        assertEquals(TextPosition(0, 1), e.selStart)
+        assertEquals(TextPosition(0, 3), e.selEnd)
+        assertEquals("cd", e.selectedText())
+        assertTrue(e.undo())
+        assertEquals("abcdef", e.getText())
+        assertEquals("cd", e.selectedText())
     }
 }

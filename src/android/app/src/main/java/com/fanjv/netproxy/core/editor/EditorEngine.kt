@@ -636,18 +636,34 @@ class EditorEngine(initialText: String = "") {
         val total = buffer.totalLength()
         val delStart = (selS - before.coerceAtLeast(0)).coerceAtLeast(0)
         val delEnd = (selE + after.coerceAtLeast(0)).coerceAtMost(total)
+        if (delStart == selS && delEnd == selE) return
+        val anchorOff = buffer.offsetAt(anchor)
+        val headOff = buffer.offsetAt(head)
         val selBefore = selectionSnapshot()
         // 先删尾段（不影响其前的 offset），再删头段。piece-tree 即时一致，无需失效索引。
-        val tailEdit = replaceCollecting(TextRange(buffer.positionAt(selE), buffer.positionAt(delEnd)), "").edit
-        val headEdit = replaceCollecting(TextRange(buffer.positionAt(delStart), buffer.positionAt(selS)), "").edit
+        val tailEdit = if (delEnd > selE) {
+            replaceCollecting(TextRange(buffer.positionAt(selE), buffer.positionAt(delEnd)), "").edit
+        } else null
+        val headEdit = if (selS > delStart) {
+            replaceCollecting(TextRange(buffer.positionAt(delStart), buffer.positionAt(selS)), "").edit
+        } else null
         composing = null
         desiredColumn = null
-        collapseCaret(buffer.positionAt(delStart))
+        val headDeleted = selS - delStart
+        if (selS == selE) {
+            collapseCaret(buffer.positionAt(delStart))
+        } else {
+            // Android InputConnection.deleteSurroundingText 仅删除选区两侧文本，保留当前选区（同步左移 headDeleted）。
+            directional = TextRange(
+                buffer.positionAt(anchorOff - headDeleted),
+                buffer.positionAt(headOff - headDeleted),
+            )
+        }
         // 两段删除是同一 IME 请求：归入同一撤销单元（撤销逆序回放、重做按原序回放）。
         val selAfter = selectionSnapshot()
         history.beginGroup()
-        history.record(tailEdit, selBefore, selAfter, EditKind.Other)
-        history.record(headEdit, selBefore, selAfter, EditKind.Other)
+        if (tailEdit != null) history.record(tailEdit, selBefore, selAfter, EditKind.Other)
+        if (headEdit != null) history.record(headEdit, selBefore, selAfter, EditKind.Other)
         history.endGroup()
         syncHistory()
         maybeNotify()

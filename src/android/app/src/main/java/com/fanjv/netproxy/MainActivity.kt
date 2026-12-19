@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
 internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
     val navigator = rememberNavigator(Main)
     val catalogNodesViewModel: CatalogNodesViewModel = netProxyViewModel()
+    val dashboardViewModel: CatalogDashboardViewModel = netProxyViewModel()
     val moduleAccess: ModuleAccessViewModel = netProxyViewModel()
     val availability by moduleAccess.state.collectAsStateWithLifecycle()
     var reconnect by rememberSaveable { mutableStateOf(false) }
@@ -206,7 +207,7 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
                 backStack = navigator.backStack,
                 onBack = { navigator.pop() },
             ) {
-                entry<Main> { MainScreen(catalogNodesViewModel, onReconnect = { reconnect = true }) }
+                entry<Main> { MainScreen(catalogNodesViewModel, dashboardViewModel, onReconnect = { reconnect = true }) }
                 entry<Apps> {
                     ModulePage(R.string.proxy_apps, R.string.apps_read_failed, { navigator.pop() }) {
                         AppsScreen(onBack = { navigator.pop() })
@@ -282,7 +283,7 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
                     }
                 }
                 entry<ThemeSettings> { ThemeSettingsScreen(viewModel = themeViewModel) }
-                entry<Recovery> { RecoveryScreen() }
+                entry<Recovery> { RecoveryScreen(dashboard = dashboardViewModel) }
                 entry<About> { AboutScreen() }
                 entry<Logs> {
                     ModulePage(R.string.logs, R.string.logs_read_failed, { navigator.pop() }) {
@@ -337,11 +338,11 @@ private fun ModuleConnectionDialog(show: Boolean, connect: suspend (String) -> U
 @Composable
 internal fun MainScreen(
     catalogNodesViewModel: CatalogNodesViewModel,
+    dashboard: CatalogDashboardViewModel,
     onReconnect: () -> Unit = {},
 ) {
     val availability = LocalModuleAvailability.current
     val navigator = LocalNavigator.current
-    val dashboard: CatalogDashboardViewModel = netProxyViewModel()
     var destination by rememberSaveable { mutableStateOf(AppDestination.Dashboard) }
     val destinations = availability?.let { mainDestinations(it.available) }
     val activeDestination = destinations?.let { destination.availableIn(it) } ?: AppDestination.Dashboard

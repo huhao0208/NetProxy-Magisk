@@ -255,7 +255,14 @@ internal fun CodeEditor(
                 findSession.caseSensitive, findSession.wholeWord, findSession.useRegex,
                 engine.buffer.version,
             )
-        }.collectLatest { findSession.refresh() }
+        }.collectLatest {
+            if (!findSession.visible || findSession.query.isEmpty()) {
+                findSession.refresh()
+            } else {
+                delay(120.milliseconds)
+                findSession.refreshAsync()
+            }
+        }
     }
 
     var completionResult by remember(engine, completionProvider) {
@@ -781,7 +788,11 @@ internal fun CodeEditor(
     // 轮闪烁循环，等价于「每次 selection 变化重启」。draw 里的 caretVisible 仍逐帧读 blink（重绘而非重组）。
     LaunchedEffect(readOnly) {
         if (readOnly) return@LaunchedEffect
-        snapshotFlow { engine.selection }.collectLatest {
+        snapshotFlow { editorFocused.value to engine.selection }.collectLatest { (focused, _) ->
+            if (!focused) {
+                blink = false
+                return@collectLatest
+            }
             blink = true
             while (true) {
                 delay(500.milliseconds); blink = !blink
@@ -1890,7 +1901,7 @@ internal fun CodeEditor(
                 engine = engine,
                 colors = colors,
                 // 持焦才画：查找框等部件夺焦时正文不再闪光标（同一时刻只有焦点所在处有插入光标）。
-                caretVisible = { !readOnly && blink && editorFocused.value },
+                caretVisible = { !readOnly && editorFocused.value && blink },
                 scrollX = { scrollX.coerceIn(0f, maxScrollX) },
                 scrollY = { scrollY.coerceIn(0f, maxScrollY) },
                 lineTopPx = ::lineTopPx,

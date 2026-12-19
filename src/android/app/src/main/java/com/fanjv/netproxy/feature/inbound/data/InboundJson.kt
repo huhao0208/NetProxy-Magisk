@@ -22,7 +22,7 @@ internal fun JsonObject.ebpfDnsMode(): String = textAt("dns_mode").ifBlank { "re
 internal fun JsonObject.ebpfDataPlane(): String = textAt("data_plane").ifEmpty { "socket_assign" }
 internal fun JsonObject.tunDnsMode(): String = textAt("dns_mode").ifEmpty { "hijack" }
 internal fun JsonObject.listAt(key: String): List<String> = when (val value = this[key]) {
-    is JsonArray -> value.map { (it as JsonPrimitive).content }
+    is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     is JsonPrimitive -> listOfNotNull(value.contentOrNull).filter(String::isNotBlank)
     else -> emptyList()
 }

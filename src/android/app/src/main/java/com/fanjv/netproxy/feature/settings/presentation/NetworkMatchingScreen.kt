@@ -137,18 +137,22 @@ private fun WiFiNameDialog(
     loadCandidates: suspend () -> List<String>, onDismiss: () -> Unit,
     onDismissFinished: () -> Unit, onSave: (List<String>) -> Unit,
 ) {
-    var input by remember { mutableStateOf(original.orEmpty()) }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var candidates by remember { mutableStateOf<List<String>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var invalid by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (original == null) try {
-            candidates = loadCandidates().filterNot { it in current }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            failed = true
+    var input by remember(original) { mutableStateOf(original.orEmpty()) }
+    var selected by remember(original) { mutableStateOf(emptySet<String>()) }
+    var candidates by remember(original) { mutableStateOf<List<String>?>(null) }
+    var failed by remember(original) { mutableStateOf(false) }
+    var invalid by remember(original) { mutableStateOf(false) }
+    LaunchedEffect(original, show) {
+        if (show && original == null) {
+            candidates = null
+            failed = false
+            try {
+                candidates = loadCandidates().filterNot { it in current }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                failed = true
+            }
         }
     }
     OverlayDialog(

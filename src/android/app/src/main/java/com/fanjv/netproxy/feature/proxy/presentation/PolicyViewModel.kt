@@ -69,7 +69,7 @@ internal data class PolicyState(
         manualTests[groupTag]?.let { !it.timedOut && !it.finished } == true
 
     fun isPending(groupTag: String, member: PolicyMember): Boolean =
-        manualTests[groupTag]?.let { !it.timedOut && !it.finished && !it.hasResult(member) } == true
+        manualTests[groupTag]?.let { !it.timedOut && !it.finished && member.tag in it.previous && !it.hasResult(member) } == true
 
     val snapshot: PolicySnapshot? get() = data.snapshot
 }
@@ -80,6 +80,7 @@ internal data class ManualPolicyTest(
     val previous: Map<String, PolicyMember>,
     val timedOut: Boolean = false,
     val finished: Boolean = false,
+    val id: Long = 0,
 ) {
     fun hasResult(member: PolicyMember): Boolean {
         val old = previous[member.tag] ?: return false
@@ -112,6 +113,7 @@ internal class PolicyViewModel(
     private var runtimeRevision = 0L
     private var configuredEventRevision = ""
     private var configuredRefreshPending = false
+    private var manualTestId = 0L
     private val testTimeouts = mutableMapOf<String, Job>()
 
     fun setVisible(value: Boolean) {
@@ -299,6 +301,7 @@ internal class PolicyViewModel(
             snapshot.coreIdentity,
             Instant.now().epochSecond,
             current.data.runtime?.groups?.firstOrNull { it.tag == group }?.items.orEmpty().associateBy { it.tag },
+            id = ++manualTestId,
         ) else null
         read?.cancel()
         runtimeRead?.cancel()
@@ -314,8 +317,9 @@ internal class PolicyViewModel(
             try {
                 val confirmed = action(snapshot.coreIdentity)
                 ensureActive()
-                if (test != null && generation == visibilityGeneration && mutable.value.manualTests[group] == test) {
-                    armTestTimeout(group, test)
+                // 按测试 ID 匹配而非值相等，避免部分结果提前更新 previous 后跳过超时定时器。
+                if (test != null && generation == visibilityGeneration && mutable.value.manualTests[group]?.id == test.id) {
+                    armTestTimeout(group, test.id)
                 }
                 if (visible && generation == visibilityGeneration && confirmed != null) {
                     val latest = mutable.value
@@ -338,7 +342,7 @@ internal class PolicyViewModel(
                 if (rejected && test != null) {
                     testTimeouts.remove(group)?.cancel()
                     mutable.update {
-                        if (it.manualTests[group] == test) it.copy(manualTests = it.manualTests - group) else it
+                        if (it.manualTests[group]?.id == test.id) it.copy(manualTests = it.manualTests - group) else it
                     }
                 }
                 mutable.update { it.copy(operating = false) }
@@ -348,14 +352,14 @@ internal class PolicyViewModel(
         }
     }
 
-    private fun armTestTimeout(group: String, test: ManualPolicyTest) {
+    private fun armTestTimeout(group: String, testId: Long) {
         testTimeouts.remove(group)?.cancel()
         testTimeouts[group] = viewModelScope.launch {
             coroutineDelay(manualTestTimeoutMillis)
             val latest = mutable.value.manualTests[group]
-            if (latest != test) return@launch
-            // Keep the expired marker so a late core result still updates the cards, without keeping the spinner up.
-            mutable.update { it.copy(manualTests = it.manualTests + (group to test.copy(timedOut = true))) }
+            if (latest == null || latest.id != testId || latest.finished || latest.timedOut) return@launch
+            // 保留已收到的最新 remaining 集合并标记超时，允许晚到结果继续回填而不卡住动画。
+            mutable.update { it.copy(manualTests = it.manualTests + (group to latest.copy(timedOut = true))) }
             testTimeouts.remove(group)
             postNotice(UiText.Resource(R.string.node_delay_timeout), isError = true)
         }

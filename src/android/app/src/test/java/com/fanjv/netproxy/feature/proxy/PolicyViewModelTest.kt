@@ -739,6 +739,65 @@ class PolicyViewModelTest {
         }
     }
 
+    @Test fun manualTestTimeoutStillFiresAfterPartialMemberResult() = runBlocking {
+        val timestamp = Instant.now().epochSecond
+        var live = """
+            {"live":true,"can_select_offline":false,"core_started_at_millis":1234,"groups":[
+              {"tag":"Work / 组","type":"selector","selectable":true,"selected":"direct",
+               "items":[{"tag":"direct","type":"direct","url_test_delay":50,"url_test_time":${timestamp - 10}},
+                        {"tag":"Example/日本","type":"vless","url_test_delay":80,"url_test_time":${timestamp - 10}}]}
+            ]}
+        """.trimIndent()
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/delay" -> apiSuccess("{}", "policy.delay_requested")
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val vm = PolicyViewModel(
+            PolicyRepository(ModuleApiClient(transport, scope)),
+            scope,
+            manualTestTimeoutMillis = 120,
+        )
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+            vm.delay("Work / 组")
+            withTimeout(5_000) { vm.state.first { !it.operating && it.isTesting("Work / 组") } }
+
+            // 仅第一个成员返回新延迟，第二个成员持续无响应。
+            live = """
+                {"live":true,"can_select_offline":false,"core_started_at_millis":1234,"groups":[
+                  {"tag":"Work / 组","type":"selector","selectable":true,"selected":"direct",
+                   "items":[{"tag":"direct","type":"direct","url_test_delay":25,"url_test_time":${timestamp + 5}},
+                            {"tag":"Example/日本","type":"vless","url_test_delay":80,"url_test_time":${timestamp - 10}}]}
+                ]}
+            """.trimIndent()
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val partial = withTimeout(5_000) {
+                vm.state.first { it.snapshot?.groups?.first()?.items?.first()?.delay == 25 }
+            }
+            val items = partial.snapshot!!.groups.first().items
+            assertFalse(partial.isPending("Work / 组", items[0]))
+            assertTrue(partial.isPending("Work / 组", items[1]))
+
+            // 部分结果更新了 previous，但剩余成员超时仍必须正常触发。
+            val timedOut = withTimeout(5_000) {
+                vm.state.first { it.noticeId > 0 && it.noticeIsError && !it.isTesting("Work / 组") }
+            }
+            assertFalse(timedOut.isPending("Work / 组", items[1]))
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun groupsEvent() = ModuleEvent("groups", apiSuccess(snapshot()).content)
 
     private fun policyTransport(

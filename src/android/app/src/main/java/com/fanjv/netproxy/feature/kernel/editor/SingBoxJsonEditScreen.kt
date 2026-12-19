@@ -195,10 +195,10 @@ internal fun SingBoxJsonEditScreen(
         saveFailureDetail = ""
         showSaveFailureDialog = false
     }
-    LaunchedEffect(documentVersion, hasLoaded, isSaving, schemaValidator) {
+    LaunchedEffect(documentVersion, hasLoaded, schemaValidator) {
         validation = null
         showSchemaIssuesDialog = false
-        if (!hasLoaded || isSaving) return@LaunchedEffect
+        if (!hasLoaded) return@LaunchedEffect
 
         delay(VALIDATION_DEBOUNCE_MS)
         val text = controller.getText()
@@ -282,13 +282,17 @@ internal fun SingBoxJsonEditScreen(
                     throw error
                 } catch (error: IllegalArgumentException) {
                     validation = SingBoxSchemaValidationResult.Invalid(listOf(jsonSyntaxIssue(text, error, schemaText)))
+                    showSchemaIssuesDialog = true
                     return@launch
                 }
                 val validationResult = schemaValidator.validate(text, parsed)
                 ensureActive()
                 if (controller.documentVersion != version) return@launch
                 validation = validationResult
-                if (validationResult != SingBoxSchemaValidationResult.Valid) return@launch
+                if (validationResult != SingBoxSchemaValidationResult.Valid) {
+                    showSchemaIssuesDialog = true
+                    return@launch
+                }
                 val formatted = formatEditorJson(parsed)
                 ensureActive()
                 if (controller.documentVersion != version) return@launch
@@ -437,7 +441,7 @@ internal fun SingBoxJsonEditScreen(
                     )
                 }
 
-                if (configState.documentLoadError) {
+                if (configState.documentLoadError && !hasLoaded) {
                     Text(
                         stringResource(R.string.json_load_failed),
                         color = MiuixTheme.colorScheme.error,

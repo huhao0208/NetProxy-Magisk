@@ -132,7 +132,7 @@ internal fun CatalogDashboardScreen(
     )
     val subscriptionNotice = if (subscriptions.error !is UiText.Empty) subscriptions.error else subscriptions.notice
     SnackbarNoticeEffect(
-        eventId = subscriptions.noticeId,
+        eventId = if (isActive) subscriptions.noticeId else 0L,
         message = subscriptionNotice.resolve(),
         isError = subscriptions.error !is UiText.Empty,
         hostState = snackbarHostState,
@@ -224,6 +224,7 @@ internal fun CatalogDashboardScreen(
                         animationsActive = isActive,
                         enabled = when {
                             initializing -> false
+                            failed -> true
                             moduleAvailable -> state.canToggleService
                             else -> true
                         },

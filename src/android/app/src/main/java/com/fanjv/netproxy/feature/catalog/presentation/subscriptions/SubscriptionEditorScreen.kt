@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,7 +101,7 @@ internal fun SubscriptionEditorScreen(
                 )
             }
         },
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
     ) { innerPadding ->
         if (state.loading) {
             Box(
@@ -109,9 +112,11 @@ internal fun SubscriptionEditorScreen(
                 InfiniteProgressIndicator()
             }
         } else {
+            var timeoutText by remember(state.id, state.loading) { mutableStateOf(draft.timeoutSeconds.toString()) }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .scrollEndHaptic()
                     .overScrollVertical()
@@ -269,9 +274,11 @@ internal fun SubscriptionEditorScreen(
                 }
                 item {
                     TextField(
-                        value = draft.timeoutSeconds.toString(),
+                        value = timeoutText,
                         onValueChange = { value ->
-                            value.toIntOrNull()?.let { seconds ->
+                            val digits = value.filter(Char::isDigit)
+                            timeoutText = digits
+                            digits.toIntOrNull()?.let { seconds ->
                                 viewModel.update { it.copy(timeoutSeconds = seconds) }
                             }
                         },

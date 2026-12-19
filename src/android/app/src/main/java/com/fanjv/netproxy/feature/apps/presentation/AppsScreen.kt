@@ -66,6 +66,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -259,9 +261,19 @@ internal fun AppsScreen(
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
                     GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2 +
                     searchResultTopPadding
-                LazyColumn(state = searchListState, modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = top, bottom = bottomPadding + 12.dp),
-                    overscrollEffect = null) {
+                val searchBottom = maxOf(
+                    bottomPadding,
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                ) + 12.dp
+                LazyColumn(
+                    state = searchListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .imePadding(),
+                    contentPadding = PaddingValues(top = top, bottom = searchBottom),
+                    overscrollEffect = null
+                ) {
                     if (apps.error.isNotBlank()) item("error") {
                         Text(apps.error, Modifier.padding(14.dp), color = colorScheme.error)
                     }

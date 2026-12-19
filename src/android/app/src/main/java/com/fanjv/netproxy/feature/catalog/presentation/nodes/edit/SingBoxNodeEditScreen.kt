@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,12 +20,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel as nodeEditViewModel
 import com.fanjv.netproxy.R
+import com.fanjv.netproxy.core.ui.UiText
 import com.fanjv.netproxy.core.ui.component.AdaptiveTopAppBar
 import com.fanjv.netproxy.core.ui.component.AppSnackbarHost
 import com.fanjv.netproxy.core.ui.component.BackIconButton
 import com.fanjv.netproxy.core.ui.component.BlurredBar
+import com.fanjv.netproxy.core.ui.component.ContentStatus
 import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
 import com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop
+import com.fanjv.netproxy.core.ui.resolve
+import com.fanjv.netproxy.core.ui.userMessage
 import com.fanjv.netproxy.feature.catalog.presentation.nodes.CatalogNodesViewModel
 import com.fanjv.netproxy.feature.catalog.presentation.nodes.edit.components.ActionButtons
 import com.fanjv.netproxy.feature.catalog.presentation.nodes.edit.components.ServerConfigSection
@@ -51,15 +56,15 @@ internal fun SingBoxNodeEditScreen(
     val focusManager = LocalFocusManager.current
     val backdrop = rememberBlurBackdrop()
     val snackbarHostState = rememberAppSnackbarHostState()
-    var notice by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<UiText>(UiText.Empty) }
     var noticeId by remember { mutableStateOf(0L) }
 
     ValidationPanel(
         eventId = noticeId,
-        message = notice,
+        message = notice.resolve(),
         isError = true,
         hostState = snackbarHostState,
-        onConsumed = { notice = "" }
+        onConsumed = { notice = UiText.Empty }
     )
 
     // 在 composable 层取字符串资源以供回调使用
@@ -78,19 +83,30 @@ internal fun SingBoxNodeEditScreen(
 
     val editor: NodeEditViewModel = nodeEditViewModel(key = "node-edit/$nodeRef")
     val nodeDraft by editor.draft.collectAsStateWithLifecycle()
+    val nodesState by viewModel.state.collectAsStateWithLifecycle()
+    var loadError by remember(nodeRef) { mutableStateOf("") }
+    var loading by remember(nodeRef) { mutableStateOf(nodeDraft == null) }
     val draft = nodeDraft?.fields ?: NodeEditFields()
 
     LaunchedEffect(nodeRef) {
-        if (editor.draft.value != null) return@LaunchedEffect
+        if (editor.draft.value != null) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        loadError = ""
         try {
             val content = viewModel.loadNodeConfigContent(nodeRef)
             currentCoroutineContext().ensureActive()
             editor.initialize(content)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            notice = saveFailedCheckPermission
+        } catch (error: Exception) {
+            loadError = error.userMessage().ifBlank { saveFailedCheckPermission }
+            notice = UiText.Plain(loadError)
             noticeId++
+        } finally {
+            loading = false
         }
     }
 
@@ -102,48 +118,61 @@ internal fun SingBoxNodeEditScreen(
                     title = stringResource(R.string.edit_node),
                     navigationIcon = { BackIconButton(onClick = onBack) },
                     actions = {
-                        ActionButtons(onSave = {
-                            if (draft.tag.isBlank()) {
-                                notice = nodeTagEmpty
-                                noticeId++
-                                return@ActionButtons
-                            }
-                            if (draft.server.isBlank()) {
-                                notice = serverAddressEmpty
-                                noticeId++
-                                return@ActionButtons
-                            }
-                            if (draft.serverPort.isBlank()) {
-                                notice = serverPortEmpty
-                                noticeId++
-                                return@ActionButtons
-                            }
-
-                            val snapshot = editor.draft.value ?: return@ActionButtons
-                            val jsonStringFormatter = Json { prettyPrint = true }
-                            val outString = jsonStringFormatter.encodeToString(snapshot.toJson())
-
-                            viewModel.saveNodeConfigContent(
-                                nodeRef,
-                                outString
-                            ) { success ->
-                                if (success && editor.draft.value == snapshot) {
-                                    onBack()
-                                } else if (!success) {
-                                    notice = saveFailedCheckPermission
+                        ActionButtons(
+                            enabled = nodeDraft != null && !loading && nodesState.operation.isEmpty(),
+                            onSave = {
+                                if (draft.tag.isBlank()) {
+                                    notice = UiText.Plain(nodeTagEmpty)
                                     noticeId++
+                                    return@ActionButtons
                                 }
-                            }
-                        })
+                                if (draft.server.isBlank()) {
+                                    notice = UiText.Plain(serverAddressEmpty)
+                                    noticeId++
+                                    return@ActionButtons
+                                }
+                                if (draft.serverPort.isBlank()) {
+                                    notice = UiText.Plain(serverPortEmpty)
+                                    noticeId++
+                                    return@ActionButtons
+                                }
+
+                                val snapshot = editor.draft.value ?: return@ActionButtons
+                                val jsonStringFormatter = Json { prettyPrint = true }
+                                val outString = jsonStringFormatter.encodeToString(snapshot.toJson())
+
+                                viewModel.saveNodeConfigContent(
+                                    nodeRef,
+                                    outString
+                                ) { success ->
+                                    if (success) {
+                                        viewModel.clearNotice()
+                                        if (editor.draft.value == snapshot) onBack()
+                                    } else {
+                                        val detail = viewModel.state.value.error
+                                        viewModel.clearNotice()
+                                        notice = if (detail != UiText.Empty) detail else UiText.Plain(saveFailedCheckPermission)
+                                        noticeId++
+                                    }
+                                }
+                            },
+                        )
                     }
                 )
             }
         }
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-            LazyColumn(
+            if (nodeDraft == null) {
+                ContentStatus(
+                    padding = innerPadding,
+                    text = loadError.ifBlank { stringResource(R.string.nodes_read_failed) },
+                    loading = loading,
+                )
+            } else LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .scrollEndHaptic()
                     .overScrollVertical(),
                 contentPadding = innerPadding,

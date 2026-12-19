@@ -114,8 +114,14 @@ internal class SettingsViewModel(
                 mutableState.update { it.copy(isSavingAutoStart = false) }
             }
         }, onFailure = { error ->
-            autoStartSnapshot = null
             mutableState.update { it.copy(error = error.userMessage()) }
+            // 保存失败后重新拉取最新 auto_start revision，避免 autoStartSnapshot 永久为空导致开关失灵。
+            viewModelScope.launch {
+                runCatching { repository.readAutoStart() }.onSuccess { latest ->
+                    autoStartSnapshot = latest
+                    mutableState.update { it.copy(autoStartEnabled = latest.enabled) }
+                }
+            }
         })
     }
 

@@ -395,4 +395,25 @@ class SettingsViewModelTest {
         vm.loaded()
         assertTrue(vm.state.value.hasLoaded)
     }
+
+    @Test fun failedAutoStartSaveRecoversSnapshotForRetry() = runBlocking {
+        val network = Network()
+        val vm = network.viewModel(this)
+        vm.refresh(); vm.loaded()
+
+        var shouldFail = true
+        network.before = { target ->
+            if (target == "module/auto_start" && shouldFail) throw ModuleApiException("config.apply_failed", "boom")
+        }
+        vm.setAutoStartEnabled(false)
+        vm.saved()
+        // 写入失败后应重读快照恢复可重试状态，而非因 autoStartSnapshot 置空导致开关永久失效。
+        assertTrue(vm.state.value.autoStartEnabled)
+
+        shouldFail = false
+        vm.setAutoStartEnabled(false)
+        vm.saved()
+        assertFalse(vm.state.value.autoStartEnabled)
+        assertFalse(network.autoStart)
+    }
 }

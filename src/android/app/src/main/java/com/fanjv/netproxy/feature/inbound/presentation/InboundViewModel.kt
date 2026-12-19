@@ -210,7 +210,12 @@ internal class InboundViewModel(
         val content = inboundJson.encodeToString(JsonObject(mapOf(partition to JsonPrimitive(value))))
         val draft = InboundDraft(partition, ConfigSnapshot(content, snapshot.revision))
         try {
-            if (partition == "backend" && value != state.value.backend) syncIpv6ForBackend(value)
+            if (partition == "backend" && value != state.value.backend) {
+                if (!confirmed && repository.requiresSwitchConfirmation("inbound/backend", content)) {
+                    throw InboundSwitchConfirmationRequired()
+                }
+                syncIpv6ForBackend(value)
+            }
             val result = repository.apply("inbound/$partition", content, snapshot.revision, confirmed)
             mutableState.update { current ->
                 val previous = current.snapshot!!

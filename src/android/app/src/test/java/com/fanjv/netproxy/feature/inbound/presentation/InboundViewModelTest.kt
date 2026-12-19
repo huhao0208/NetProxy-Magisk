@@ -918,4 +918,23 @@ class InboundViewModelTest {
         assertNull(vm.state.value.applyingField)
         assertTrue(vm.state.value.native.listAt("address").any { ':' in it })
     }
+
+    @Test fun backendSwitchAwaitingConfirmationDoesNotMutateTargetIpv6() = runBlocking {
+        ebpf = """{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"ipv6":true,"dns_mode":"respect_policy"},"shared":{"enabled":false}}"""
+        running = true
+        val originalTun = tun
+        val vm = viewModel(this)
+        vm.refresh()
+        vm.loaded()
+        calls.clear()
+
+        vm.requestBackend("tun")
+        withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" && !it.isSaving } }
+        assertEquals(originalTun, tun)
+        assertTrue(calls.none { it.path == "/config" && it.method == "PUT" })
+
+        vm.cancelBackendSwitch()
+        assertNull(vm.state.value.pendingBackend)
+        assertEquals(originalTun, tun)
+    }
 }

@@ -3,6 +3,7 @@ package com.fanjv.netproxy.core.editor.find
 
 import com.fanjv.netproxy.core.editor.EditorEngine
 import com.fanjv.netproxy.core.editor.text.TextPosition
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -193,5 +194,16 @@ class FindSessionTest {
         e.insert(" cat")
         s.refresh()
         assertEquals(3, s.result.matches.size)
+    }
+
+    @Test
+    fun refreshAsyncComputesMatchesAndSpans() = runBlocking {
+        val (_, s) = session("alpha beta alpha")
+        s.open(withReplace = false)
+        s.query = "alpha"
+        s.refreshAsync()
+        assertEquals(2, s.result.matches.size)
+        assertEquals(listOf(FindSpan(0, 5, 0), FindSpan(11, 16, 1)), s.spansForLine(0))
+        assertEquals(0, s.activeIndex)
     }
 }
