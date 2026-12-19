@@ -225,7 +225,7 @@ internal fun SubscriptionsScreen(
         }
         AppSnackbarHost(
             snackbarHostState,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp, start = 16.dp, end = 16.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp + bottomPadding, start = 16.dp, end = 16.dp),
         )
     }
 
@@ -517,8 +517,10 @@ private fun CurrentSubscriptionCard(
     }
 }
 
+private val subscriptionDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
 private fun formatEpochDate(epochSeconds: Long): String = runCatching {
-    DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    subscriptionDateFormatter
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochSecond(epochSeconds))
 }.getOrElse { epochSeconds.toString() }

@@ -43,7 +43,9 @@ internal class SubscriptionsViewModel(
     private var visible = false
     private var loaded = false
     private var refreshJob: Job? = null
+    private var selectionJob: Job? = null
     private var refreshGeneration = 0L
+    private var selectionGeneration = 0L
     private var eventsJob: Job? = null
 
     fun setVisible(value: Boolean) {
@@ -58,6 +60,10 @@ internal class SubscriptionsViewModel(
                             refreshJob?.cancel()
                             _state.update { it.copy(groups = groups, loading = false, loadFailed = false) }
                             loaded = true
+                            // SSE 只推送订阅摘要，若刚才的 refresh 已被取消且尚未拿到订阅范围，需补拉 selection。
+                            if (_state.value.selection.mode == SubscriptionSelection.Mode.Unavailable) {
+                                refreshSelection()
+                            }
                         },
                         onFailure = { error -> _state.update { it.copy(loading = false, error = error.toUiText(), noticeId = it.noticeId + 1) } }
                     )
@@ -68,7 +74,27 @@ internal class SubscriptionsViewModel(
             eventsJob?.cancel(); eventsJob = null
             ++refreshGeneration
             refreshJob?.cancel()
+            ++selectionGeneration
+            selectionJob?.cancel()
             _state.update { it.copy(loading = false) }
+        }
+    }
+
+    private fun refreshSelection() {
+        if (_state.value.operation.isNotEmpty() || selectionJob?.isActive == true) return
+        val request = ++selectionGeneration
+        selectionJob = viewModelScope.launch {
+            try {
+                val selection = repository.selection()
+                currentCoroutineContext().ensureActive()
+                if (request == selectionGeneration && _state.value.operation.isEmpty()) {
+                    _state.update { it.copy(selection = selection) }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // 保持当前 selection 状态，由下一次显式刷新重试。
+            }
         }
     }
 
@@ -152,6 +178,8 @@ internal class SubscriptionsViewModel(
         if (_state.value.operation.isNotEmpty()) return
         ++refreshGeneration
         refreshJob?.cancel()
+        ++selectionGeneration
+        selectionJob?.cancel()
         _state.update {
             it.copy(operation = operation, operationGroupId = groupId, loading = false, error = UiText.Empty)
         }

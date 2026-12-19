@@ -840,6 +840,10 @@ fun ASparkline(
     var from by remember { mutableStateOf(values) }
     var target by remember { mutableStateOf(values) }
     val progress = remember { Animatable(1f) }
+    // 复用绘制路径与渐变色数组，避免首页每秒插值动画期间每帧分配临时 Path 与集合。
+    val strokePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val fillColors = remember(color) { listOf(color.copy(alpha = 0.18f), Color.Transparent) }
     LaunchedEffect(values) {
         if (values == target) return@LaunchedEffect
         from = target
@@ -852,48 +856,62 @@ fun ASparkline(
         }
     }
     Canvas(modifier = modifier) {
-        if (target.isEmpty()) return@Canvas
+        val count = target.size
+        if (count == 0) return@Canvas
         val fraction = progress.value.coerceIn(0f, 1f)
-        val data = if (fraction < 1f && from.size == target.size) {
-            List(target.size) { index ->
-                val start = from[index].toFloat()
-                (start + (target[index] - start) * fraction).toLong().coerceAtLeast(0L)
-            }
+        val interpolate = fraction < 1f && from.size == count
+        fun sampleAt(index: Int): Float = if (interpolate) {
+            val start = from[index].toFloat()
+            (start + (target[index] - start) * fraction).coerceAtLeast(0f)
         } else {
-            target
+            target[index].toFloat().coerceAtLeast(0f)
         }
-        if (data.isEmpty()) return@Canvas
-        val max = data.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-        val stepX = if (data.size > 1) size.width / (data.size - 1) else size.width
-        val points = ArrayList<Offset>(data.size)
-        val path = Path()
-        data.forEachIndexed { index, value ->
+        var max = 1f
+        for (index in 0 until count) {
+            val sample = sampleAt(index)
+            if (sample > max) max = sample
+        }
+        val stepX = if (count > 1) size.width / (count - 1) else size.width
+        val padY = 2.dp.toPx()
+        val usableHeight = size.height - 4.dp.toPx()
+        strokePath.reset()
+        var firstX = 0f
+        var firstY = 0f
+        var lastX = 0f
+        var lastY = 0f
+        for (index in 0 until count) {
             val x = index * stepX
-            val y = size.height - (value.toFloat() / max.toFloat()) * (size.height - 4.dp.toPx()) - 2.dp.toPx()
-            points += Offset(x, y)
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        if (points.size == 1) {
-            path.lineTo(size.width, points.first().y)
-        }
-        if (points.size > 1) {
-            val fill = Path().apply {
-                addPath(path)
-                lineTo(points.last().x, size.height)
-                lineTo(points.first().x, size.height)
-                close()
+            val y = size.height - (sampleAt(index) / max) * usableHeight - padY
+            if (index == 0) {
+                strokePath.moveTo(x, y)
+                firstX = x
+                firstY = y
+            } else {
+                strokePath.lineTo(x, y)
             }
+            lastX = x
+            lastY = y
+        }
+        if (count == 1) {
+            strokePath.lineTo(size.width, firstY)
+        }
+        if (count > 1) {
+            fillPath.reset()
+            fillPath.addPath(strokePath)
+            fillPath.lineTo(lastX, size.height)
+            fillPath.lineTo(firstX, size.height)
+            fillPath.close()
             drawPath(
-                path = fill,
+                path = fillPath,
                 brush = Brush.verticalGradient(
-                    colors = listOf(color.copy(alpha = 0.18f), Color.Transparent),
+                    colors = fillColors,
                     startY = 0f,
                     endY = size.height,
                 ),
             )
         }
         drawPath(
-            path = path,
+            path = strokePath,
             color = color,
             style = Stroke(
                 width = 2.dp.toPx(),
@@ -901,9 +919,10 @@ fun ASparkline(
                 join = StrokeJoin.Round,
             ),
         )
-        if (points.size > 1) {
-            drawCircle(color = color.copy(alpha = 0.25f), radius = 4.dp.toPx(), center = points.last())
-            drawCircle(color = color, radius = 2.dp.toPx(), center = points.last())
+        if (count > 1) {
+            val lastPoint = Offset(lastX, lastY)
+            drawCircle(color = color.copy(alpha = 0.25f), radius = 4.dp.toPx(), center = lastPoint)
+            drawCircle(color = color, radius = 2.dp.toPx(), center = lastPoint)
         }
     }
 }

@@ -115,8 +115,11 @@ internal fun CatalogDashboardScreen(
     val snackbarHostState = rememberAppSnackbarHostState()
     var showSubscriptionPicker by remember { mutableStateOf(false) }
 
-    LifecycleResumeEffect(subscriptionsViewModel, isActive) {
-        if (isActive) subscriptionsViewModel.refresh(silent = true)
+    val initializing = state.isInitializing
+    val moduleAvailable = state.connected
+
+    LifecycleResumeEffect(subscriptionsViewModel, isActive, moduleAvailable) {
+        if (isActive && moduleAvailable) subscriptionsViewModel.refresh(silent = true)
         onPauseOrDispose { }
     }
 
@@ -136,22 +139,22 @@ internal fun CatalogDashboardScreen(
         onConsumed = subscriptionsViewModel::clearNotice,
     )
 
-    val groups = policyState.snapshot?.groups.orEmpty()
-    val currentGroup = groups.firstOrNull { it.type.equals("selector", ignoreCase = true) } ?: groups.firstOrNull()
-    val selectedTag = currentGroup?.let { group ->
-        policyState.selectedMember(group).ifBlank { group.selected.ifBlank { group.configuredDefault } }
-    }.orEmpty()
-    val selectedMember = currentGroup?.items?.firstOrNull { it.tag == selectedTag }
-        ?: currentGroup?.items?.firstOrNull { it.runtimeAvailable }
-        ?: currentGroup?.items?.firstOrNull()
+    val selectedMember = remember(policyState) {
+        val groups = policyState.snapshot?.groups.orEmpty()
+        val currentGroup = groups.firstOrNull { it.type.equals("selector", ignoreCase = true) } ?: groups.firstOrNull()
+        val selectedTag = currentGroup?.let { group ->
+            policyState.selectedMember(group).ifBlank { group.selected.ifBlank { group.configuredDefault } }
+        }.orEmpty()
+        currentGroup?.items?.firstOrNull { it.tag == selectedTag }
+            ?: currentGroup?.items?.firstOrNull { it.runtimeAvailable }
+            ?: currentGroup?.items?.firstOrNull()
+    }
     val nodeName = selectedMember?.name?.takeIf { it.isNotBlank() }
         ?: selectedMember?.tag
         ?: stringResource(R.string.dashboard_not_selected)
     val protocol = selectedMember?.type?.uppercase().orEmpty()
     val delay = selectedMember?.delay ?: 0
 
-    val initializing = state.isInitializing
-    val moduleAvailable = state.connected
     val failed = !initializing && moduleAvailable &&
         (state.serviceState == "failed" || state.serviceError.isNotBlank())
     val running = !initializing && moduleAvailable && state.isReady
@@ -171,8 +174,10 @@ internal fun CatalogDashboardScreen(
         else -> stringResource(R.string.a_disconnected) to PillTone.Neutral
     }
 
-    val activeSubscription = subscriptions.groups.firstOrNull {
-        it.type == "subscription" && subscriptions.selection.isActive(it.runtimeTag)
+    val activeSubscription = remember(subscriptions.groups, subscriptions.selection) {
+        subscriptions.groups.firstOrNull {
+            it.type == "subscription" && subscriptions.selection.isActive(it.runtimeTag)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -396,7 +401,7 @@ internal fun CatalogDashboardScreen(
         }
         AppSnackbarHost(
             snackbarHostState,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp, start = 16.dp, end = 16.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp + bottomPadding, start = 16.dp, end = 16.dp),
         )
     }
     SubscriptionPickerSheet(
@@ -857,8 +862,10 @@ private fun rateParts(bytesPerSecond: Long): Pair<String, String> {
     }
 }
 
+private val epochDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
 private fun formatEpochDate(epochSeconds: Long): String = runCatching {
-    DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    epochDateFormatter
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochSecond(epochSeconds))
 }.getOrElse { epochSeconds.toString() }

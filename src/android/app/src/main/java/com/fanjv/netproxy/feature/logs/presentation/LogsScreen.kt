@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -317,7 +317,11 @@ internal fun LogsScreen(
                     }
                 } else {
                     if (isCardView) {
-                        items(logs) { item ->
+                        itemsIndexed(
+                            items = logs,
+                            key = { index, item -> "$index:${item.rawLine.hashCode()}" },
+                            contentType = { _, _ -> "log_card" },
+                        ) { _, item ->
                             LogItemCard(item = item, type = currentType)
                         }
                     } else {

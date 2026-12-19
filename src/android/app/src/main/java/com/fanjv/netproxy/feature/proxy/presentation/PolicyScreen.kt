@@ -131,18 +131,22 @@ internal fun PolicyScreen(
     val groups = state.snapshot?.groups.orEmpty()
     val groupTags = remember(groups) { groups.map { it.tag } }
     val activeFilter = filter.takeIf { it == FILTER_ALL || it in groupTags } ?: FILTER_ALL
-    val visibleGroups = groups.filter { activeFilter == FILTER_ALL || it.tag == activeFilter }
+    val visibleGroups = remember(groups, activeFilter) {
+        groups.filter { activeFilter == FILTER_ALL || it.tag == activeFilter }
+    }
     val overviewMode = activeFilter == FILTER_ALL && query.isBlank()
     val canTest = state.live && !state.operating && !state.hasActiveManualTest
-    val testMotion = rememberTestMotion(state.hasActiveManualTest)
+    // 仅在节点页处于当前可见标签页时运行无限动效，避免 HorizontalPager 离屏缓存持续刷帧。
+    val testMotion = rememberTestMotion(isActive && state.hasActiveManualTest)
 
     LaunchedEffect(activeFilter) {
         gridState.scrollToItem(0)
     }
 
     // 缓存各分组的筛选与排序结果，避免节点页高频重组时重复遍历与排序。
-    val visibleMembersByGroup = remember(groups, query, activeFilter, sortByDelay) {
+    val visibleMembersByGroup = remember(groups, query, activeFilter, sortByDelay, state.live) {
         val text = query.trim().lowercase()
+        val sortActiveDelay = sortByDelay && state.live
         groups.associate { group ->
             if (activeFilter != FILTER_ALL && group.tag != activeFilter) return@associate group.tag to emptyList()
             val filtered = group.items.filter { member ->
@@ -152,7 +156,7 @@ internal fun PolicyScreen(
                 }
                 true
             }
-            val ordered = if (sortByDelay) {
+            val ordered = if (sortActiveDelay) {
                 filtered.sortedWith(
                     compareBy(
                         { if (it.delay > 0) it.delay else Int.MAX_VALUE },
@@ -163,12 +167,16 @@ internal fun PolicyScreen(
             group.tag to ordered
         }
     }
-    val shownGroups = if (activeFilter == FILTER_ALL && query.isNotBlank()) {
-        visibleGroups.filter { visibleMembersByGroup[it.tag].orEmpty().isNotEmpty() }
-    } else {
-        visibleGroups
+    val shownGroups = remember(visibleGroups, visibleMembersByGroup, activeFilter, query) {
+        if (activeFilter == FILTER_ALL && query.isNotBlank()) {
+            visibleGroups.filter { visibleMembersByGroup[it.tag].orEmpty().isNotEmpty() }
+        } else {
+            visibleGroups
+        }
     }
-    val hasVisibleNodes = shownGroups.any { visibleMembersByGroup[it.tag].orEmpty().isNotEmpty() }
+    val hasVisibleNodes = remember(shownGroups, visibleMembersByGroup) {
+        shownGroups.any { visibleMembersByGroup[it.tag].orEmpty().isNotEmpty() }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -251,6 +259,7 @@ internal fun PolicyScreen(
                                 group = group,
                                 selectedName = selectedName,
                                 testing = testing,
+                                animate = isActive,
                                 canTest = canTest && group.items.any { it.runtimeAvailable },
                                 canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
                                 overview = true,
@@ -277,6 +286,7 @@ internal fun PolicyScreen(
                                 group = group,
                                 selectedName = selectedName,
                                 testing = testing,
+                                animate = isActive,
                                 canTest = canTest && group.items.any { it.runtimeAvailable },
                                 canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
                                 overview = false,
@@ -309,6 +319,7 @@ internal fun PolicyScreen(
                             items(
                                 items = visibleItems,
                                 key = { member -> "member:${group.tag.length}:${group.tag}${member.tag}" },
+                                contentType = { layout },
                             ) { member ->
                                 PolicyNodeCard(
                                     title = member.displayName,
@@ -361,7 +372,7 @@ internal fun PolicyScreen(
         }
         AppSnackbarHost(
             snackbar,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp, start = 16.dp, end = 16.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp + bottomPadding, start = 16.dp, end = 16.dp),
         )
         NodeLayoutPickerSheet(
             show = showLayoutPicker,
@@ -396,6 +407,7 @@ private fun GroupHeaderCard(
     group: PolicyGroup,
     selectedName: String,
     testing: Boolean,
+    animate: Boolean,
     canTest: Boolean,
     canEdit: Boolean,
     overview: Boolean,
@@ -404,7 +416,7 @@ private fun GroupHeaderCard(
     onEdit: () -> Unit,
 ) {
     val p = appColors()
-    val spin = if (testing) {
+    val spin = if (testing && animate) {
         val transition = rememberInfiniteTransition(label = "speedTestSpin")
         transition.animateFloat(
             initialValue = 0f,

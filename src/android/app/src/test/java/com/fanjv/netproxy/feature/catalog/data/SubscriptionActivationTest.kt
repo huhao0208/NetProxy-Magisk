@@ -1,11 +1,19 @@
 package com.fanjv.netproxy.feature.catalog.data
 
+import com.fanjv.netproxy.core.api.ApiTestRequest
 import com.fanjv.netproxy.core.api.ModuleApiClient
+import com.fanjv.netproxy.core.api.ModuleEvent
+import com.fanjv.netproxy.core.api.ModuleHttpResponse
 import com.fanjv.netproxy.core.api.TestApiTransport
 import com.fanjv.netproxy.core.api.apiSuccess
 import com.fanjv.netproxy.core.config.ConfigRepository
 import com.fanjv.netproxy.core.config.parsePolicySection
 import com.fanjv.netproxy.feature.catalog.presentation.subscriptions.SubscriptionsViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -140,5 +148,46 @@ class SubscriptionActivationTest {
         val groups = parsePolicySection(content, "outbounds")
         assertEquals(SubscriptionSelection.Mode.Provider, subscriptionSelection(groups).mode)
         assertEquals(groups.last(), parsePolicySection(defaultOutbounds, "outbounds").last())
+    }
+
+    @Test fun sseGroupsEventStillLoadsSelectionWhenInitialRefreshIsCanceled() = runBlocking {
+        val holdList = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val groupsJson = """[{"id":"a","name":"A","type":"subscription","node_count":2,"runtime_tag":"A"}]"""
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/subscriptions" -> {
+                    holdList.await()
+                    apiSuccess(groupsJson)
+                }
+                request.path == "/config" && request.method == "GET" -> apiSuccess(
+                    buildJsonObject {
+                        put("content", defaultOutbounds)
+                        put("revision", "r1")
+                    }.toString()
+                )
+                else -> error("Unexpected request ${request.method} ${request.path}")
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                consume(ModuleEvent("subscriptions", apiSuccess(groupsJson).content))
+                awaitCancellation()
+            }
+        }
+        try {
+            val client = ModuleApiClient(transport, scope)
+            val repository = SubscriptionRepository(client, ConfigRepository(client))
+            val vm = SubscriptionsViewModel(repository, scope)
+            vm.setVisible(true)
+            val state = withTimeout(5_000) {
+                vm.state.first { it.groups.size == 1 && it.selection.mode == SubscriptionSelection.Mode.All }
+            }
+            assertEquals("a", state.groups.single().id)
+            assertTrue(state.selection.switchable)
+            vm.setVisible(false)
+        } finally {
+            holdList.complete(Unit)
+            scope.cancel()
+        }
     }
 }

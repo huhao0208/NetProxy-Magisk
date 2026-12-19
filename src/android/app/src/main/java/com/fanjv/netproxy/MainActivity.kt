@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -418,6 +421,7 @@ private fun MainPager(
             if (index >= 0) mainPagerState.animateToPage(index)
         },
     ) {
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         com.fanjv.netproxy.core.ui.component.AppBackground(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 modifier = Modifier.fillMaxSize(),
@@ -428,26 +432,26 @@ private fun MainPager(
             ) { pageIndex ->
                 when (destinations[pageIndex]) {
                     AppDestination.Dashboard -> CatalogDashboardScreen(
-                        bottomPadding = 0.dp,
+                        bottomPadding = navBarBottom,
                         isActive = mainOnTop && mainPagerState.selectedPage == pageIndex,
                         onReconnect = onReconnect,
                         viewModel = dashboard,
                     )
 
                     AppDestination.Nodes -> PolicyScreen(
-                        bottomPadding = 0.dp,
+                        bottomPadding = navBarBottom,
                         isActive = mainOnTop && mainPagerState.selectedPage == pageIndex,
                         viewModel = checkNotNull(policyViewModel),
                     )
 
                     AppDestination.Subscriptions -> SubscriptionsScreen(
-                        bottomPadding = 0.dp,
+                        bottomPadding = navBarBottom,
                         isActive = mainOnTop && mainPagerState.selectedPage == pageIndex,
                         nodes = catalogNodesViewModel,
                     )
 
                     AppDestination.Settings -> SettingsScreen(
-                        bottomPadding = 0.dp,
+                        bottomPadding = navBarBottom,
                         isActive = mainOnTop && mainPagerState.selectedPage == pageIndex
                     )
                 }
