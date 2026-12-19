@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +65,6 @@ import com.fanjv.netproxy.navigation.Route
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -91,7 +89,6 @@ internal fun SubscriptionDetailsScreen(
     val context = LocalContext.current
     val snackbarHostState = rememberAppSnackbarHostState()
     val backdrop = rememberBlurBackdrop()
-    val scrollBehavior = MiuixScrollBehavior()
     var showDelete by remember { mutableStateOf(false) }
     var actionNode by remember { mutableStateOf<CatalogNode?>(null) }
 
@@ -127,7 +124,6 @@ internal fun SubscriptionDetailsScreen(
                             R.string.subscription_details
                         }
                     ),
-                    scrollBehavior = scrollBehavior,
                     navigationIcon = { BackIconButton(onClick = onBack) },
                     actions = {
                         if (state.details?.group?.type == "subscription") {
@@ -167,7 +163,6 @@ internal fun SubscriptionDetailsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .scrollEndHaptic()
                     .overScrollVertical()
                     .padding(horizontal = 12.dp),

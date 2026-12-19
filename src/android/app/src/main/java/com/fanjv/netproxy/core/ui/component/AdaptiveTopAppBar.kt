@@ -6,14 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
 
 @Composable
 fun AdaptiveTopAppBar(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String = "",
-    scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
@@ -27,7 +25,6 @@ fun AdaptiveTopAppBar(
         modifier = modifier,
         compact = isWideScreen,
         subtitle = subtitle,
-        scrollBehavior = scrollBehavior,
         navigationIcon = navigationIcon,
         actions = actions,
         bottomContent = bottomContent,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +77,6 @@ internal fun InboundSettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val context = LocalContext.current
-    val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     var editing by remember { mutableStateOf<FieldEdit?>(null) }
     var showField by remember { mutableStateOf(false) }
@@ -123,7 +121,6 @@ internal fun InboundSettingsScreen(
             BlurredBar(backdrop) {
                 AdaptiveTopAppBar(
                     title = stringResource(R.string.inbound_settings),
-                    scrollBehavior = scrollBehavior,
                     navigationIcon = { BackIconButton(onClick = leave) },
                     actions = {
                         if (applyingField == "restart") {
@@ -140,7 +137,7 @@ internal fun InboundSettingsScreen(
                 ContentStatus(padding, stringResource(R.string.inbound_read_failed), loading = state.isInitialLoading)
             } else LazyColumn(
                 modifier = Modifier.fillMaxHeight().scrollEndHaptic().overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection).padding(horizontal = 12.dp),
+                    .padding(horizontal = 12.dp),
                 contentPadding = padding,
                 overscrollEffect = null
             ) {

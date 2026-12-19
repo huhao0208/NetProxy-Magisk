@@ -1,6 +1,7 @@
 package com.fanjv.netproxy.core.ui.component
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,7 +45,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationItem
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextFieldColors
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -58,7 +58,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 internal val LocalBarBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 internal val LocalManagerBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
@@ -89,9 +88,6 @@ internal fun AppDialogButton(
         Text(text, style = textStyles.button, textAlign = TextAlign.Center)
     }
 }
-
-internal fun Modifier.appBarOverscroll(scroll: ScrollBehavior) =
-    overScrollVertical(onOffsetChanged = { scroll.state.overscrollOffset = it })
 
 @Composable
 internal fun AppDropdown(
@@ -135,14 +131,15 @@ internal fun ManagerNavigationBar(items: List<NavigationItem>, selected: Int, on
 @Composable
 internal fun AppTopAppBar(
     title: String, modifier: Modifier = Modifier, compact: Boolean = false,
-    subtitle: String = "", scrollBehavior: ScrollBehavior? = null,
+    subtitle: String = "",
     navigationIcon: @Composable () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
     contentOffset: (() -> Float)? = null,
     titleAlpha: () -> Float = { 1f },
 ) {
     val p = com.fanjv.netproxy.core.ui.theme.appColors()
-    Column(modifier = modifier.fillMaxWidth()) {
+    // Scaffold 内容会滚动到顶栏后方，补齐底色避免列表文字穿透标题与操作区。
+    Column(modifier = modifier.fillMaxWidth().background(colorScheme.surface)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

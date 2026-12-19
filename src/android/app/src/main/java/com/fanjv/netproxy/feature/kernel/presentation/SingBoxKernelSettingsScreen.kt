@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,7 +35,6 @@ import com.fanjv.netproxy.navigation.LocalNavigator
 import com.fanjv.netproxy.navigation.Route
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarDuration
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -55,7 +53,6 @@ internal fun SingBoxKernelSettingsScreen(
     val snackbarHostState = rememberAppSnackbarHostState()
     val coroutineScope = rememberCoroutineScope()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
 
     LaunchedEffect(Unit) { viewModel.refreshDocuments() }
@@ -105,7 +102,6 @@ internal fun SingBoxKernelSettingsScreen(
                 AdaptiveTopAppBar(
                     title = stringResource(R.string.kernel_settings),
                     navigationIcon = { BackIconButton(onClick = onBack) },
-                    scrollBehavior = scrollBehavior,
                     actions = { moreButton() },
                 )
             }
@@ -126,7 +122,6 @@ internal fun SingBoxKernelSettingsScreen(
                         .fillMaxHeight()
                         .scrollEndHaptic()
                         .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 12.dp),
                     contentPadding = innerPadding,
                     overscrollEffect = null,

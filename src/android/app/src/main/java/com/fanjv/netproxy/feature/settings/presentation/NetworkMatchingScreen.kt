@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -47,7 +46,6 @@ internal fun NetworkMatchingScreen(
     val commitOnLeave = rememberCommitOnLeave(viewModel::requestWifiFlush)
     val leave: () -> Unit = { commitOnLeave(onBack) }
     val wifi = state.wifi
-    val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     var editor by remember { mutableStateOf<WiFiEditor?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -61,7 +59,6 @@ internal fun NetworkMatchingScreen(
         BlurredBar(backdrop) {
             AdaptiveTopAppBar(
                 title = stringResource(R.string.network_matching),
-                scrollBehavior = scrollBehavior,
                 navigationIcon = { BackIconButton(onClick = leave) },
                 actions = {
                     if (wifi.enabled && state.hasLoaded) AppBarButton(enabled = enabled, onClick = { openEditor() }) {
@@ -79,7 +76,7 @@ internal fun NetworkMatchingScreen(
                 val contentHeight = (maxHeight - padding.calculateTopPadding() - padding.calculateBottomPadding()).coerceAtLeast(0.dp)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection).padding(horizontal = 12.dp),
+                        .padding(horizontal = 12.dp),
                     contentPadding = padding,
                     overscrollEffect = null,
                 ) {

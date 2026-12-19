@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,14 +73,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.fanjv.netproxy.core.ui.component.StatusTag
 import com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop
 import com.fanjv.netproxy.core.ui.component.rememberCommitOnLeave
-import com.fanjv.netproxy.core.ui.component.deferredTopPadding
 import com.fanjv.netproxy.feature.apps.data.AppIconCache
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.fanjv.netproxy.core.ui.component.AppContentCard
 import top.yukonga.miuix.kmp.basic.Icon
 import com.fanjv.netproxy.core.ui.component.AppBarButton as IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -92,7 +89,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import com.fanjv.netproxy.core.ui.component.AppDropdown as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import com.fanjv.netproxy.core.ui.component.appBarOverscroll
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 
@@ -166,7 +163,6 @@ internal fun AppsScreen(
     val leave: () -> Unit = { commitOnLeave { onBack?.invoke() } }
     BackHandler(enabled = onBack != null && !searching &&
         (apps.hasPendingPolicy || apps.requiresPolicyReload)) { leave() }
-    val scroll = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val pageAlpha by rememberGlassSearchBarAlpha(searching)
     val allApps = remember(apps.allApps, apps.proxiedApps, apps.appSelectedFirst,
@@ -191,7 +187,6 @@ internal fun AppsScreen(
                         TopAppBar(
                             title = stringResource(R.string.proxy_apps),
                             modifier = Modifier.glassSearchBarTransition(searching) { pageAlpha },
-                            scrollBehavior = scroll,
                             navigationIcon = { onBack?.let { BackIconButton(onClick = leave) } },
                             actions = {
                                 IconButton(onClick = { searching = true }, enabled = apps.hasLoadedApps) {
@@ -201,9 +196,7 @@ internal fun AppsScreen(
                             },
                             bottomContent = {
                                 if (apps.hasLoadedApps) {
-                                    Box(Modifier.deferredTopPadding {
-                                        8.dp + 4.dp * (1f - scroll.state.collapsedFraction)
-                                    }) {
+                                    Box(Modifier.padding(top = 12.dp)) {
                                         AppProxyMode(apps, viewModel::setProxySettings)
                                     }
                                 }
@@ -230,7 +223,7 @@ internal fun AppsScreen(
                             contentPadding = padding,
                         ) {
                             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().scrollEndHaptic()
-                                .appBarOverscroll(scroll).nestedScroll(scroll.nestedScrollConnection),
+                                .overScrollVertical(),
                                 contentPadding = PaddingValues(top = padding.calculateTopPadding(),
                                     start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction),
                                     bottom = bottomPadding + 80.dp), overscrollEffect = null) {

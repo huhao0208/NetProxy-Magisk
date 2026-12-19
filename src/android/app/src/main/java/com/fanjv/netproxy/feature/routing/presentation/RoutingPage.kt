@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -27,17 +26,16 @@ import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.component.AdaptiveTopAppBar
 import com.fanjv.netproxy.core.ui.component.BackIconButton
 import com.fanjv.netproxy.core.ui.component.BlurredBar
-import com.fanjv.netproxy.core.ui.component.appBarOverscroll
 import com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop
 import com.fanjv.netproxy.feature.routing.model.RuleTarget
 import com.fanjv.netproxy.feature.routing.model.RuleField
 import com.fanjv.netproxy.feature.routing.model.RuleInputError
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -48,7 +46,6 @@ internal fun RoutingPage(
     listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
-    val scroll = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     Scaffold(
         topBar = {
@@ -56,7 +53,6 @@ internal fun RoutingPage(
                 AdaptiveTopAppBar(
                     title = title,
                     navigationIcon = { BackIconButton(onClick = onBack) },
-                    scrollBehavior = scroll,
                     actions = actions,
                 )
             }
@@ -68,7 +64,7 @@ internal fun RoutingPage(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().then(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
-                .imePadding().scrollEndHaptic().appBarOverscroll(scroll).nestedScroll(scroll.nestedScrollConnection),
+                .imePadding().scrollEndHaptic().overScrollVertical(),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 6.dp,
                 start = padding.calculateStartPadding(direction) + 12.dp,
