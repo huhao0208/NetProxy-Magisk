@@ -21,6 +21,15 @@ export function parseCommandTokens(input: string): CommandToken[] {
 
   for (let index = 0; index < input.length; index += 1) {
     const char = input[index]
+    if (quote === "'") {
+      // 单引号内所有字符（含反斜杠）按字面保留，与 POSIX Shell 一致。
+      if (char === "'") {
+        quote = ''
+      } else {
+        value += char
+      }
+      continue
+    }
     if (escaped) {
       value += char
       escaped = false
@@ -59,10 +68,27 @@ export function parseCommandLine(input: string): string[] {
   return parseCommandTokens(input).map(token => token.value)
 }
 
-// 使用执行时相同的分词规则，避免通过引号或转义把凭据留在历史中。
+// 剥离前置全局选项（--json、--timeout），避免凭据脱敏与命令分类被全局参数绕过。
+export function stripGlobalFlags(args: string[]): string[] {
+  const rest: string[] = []
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]
+    if (token === '--json') continue
+    if (token === '--timeout') {
+      index += 1
+      continue
+    }
+    if (token.startsWith('--timeout=')) continue
+    rest.push(...args.slice(index))
+    break
+  }
+  return rest
+}
+
+// 使用执行时相同的分词规则，避免通过引号、转义或前置全局选项把凭据留在历史中。
 export function canRememberCommand(args: string[]): boolean {
-  const [group, action] = args
   if (args.some(value => value.includes('://') || value.startsWith('!'))) return false
+  const [group, action] = stripGlobalFlags(args)
   if (group === 'api' && action === 'access') return false
   if (group === 'node' || group === 'sub') return action !== 'add' && action !== 'edit' && action !== 'import'
   return true

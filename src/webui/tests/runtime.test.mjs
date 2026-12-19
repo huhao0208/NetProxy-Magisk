@@ -303,3 +303,14 @@ test('规则集帮助、补全与预览只展示远程规则状态', () => {
   assert.deepEqual(updated.data.failed, [])
   run('service', 'stop')
 })
+
+test('前置全局参数不能绕过凭据脱敏，单引号内反斜杠按字面保留', () => {
+  assert.equal(canRememberCommand(parseCommandLine('--json api access')), false)
+  assert.equal(canRememberCommand(parseCommandLine('--timeout 60s node edit default/n1 \'{"password":"secret"}\'')), false)
+  assert.equal(canRememberCommand(parseCommandLine('--timeout=30s sub edit my-sub --hwid abc')), false)
+  assert.equal(canRememberCommand(parseCommandLine('--json service status')), true)
+  assert.deepEqual(
+    parseCommandLine(`node edit default/n1 '{"a":"b\\\\c"}'`),
+    ['node', 'edit', 'default/n1', '{"a":"b\\\\c"}'],
+  )
+})

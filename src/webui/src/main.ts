@@ -1,5 +1,5 @@
 import { complete, replaceCompletion } from './autocomplete'
-import { canRememberCommand, parseCommandLine } from './command'
+import { canRememberCommand, parseCommandLine, stripGlobalFlags } from './command'
 import { decodeCtlResult } from './contract'
 import { ctl, ctlJson, shell, inKsu, completions as fetchCompletions } from './exec'
 import { formatCtlOutput } from './format'
@@ -205,11 +205,16 @@ async function run(raw: string) {
     let err = ''
     let code = 0
     let kind: 'o' | 'help' = 'o'
+    const normalizedArgs = stripGlobalFlags(args)
+    const [group, action] = normalizedArgs
+    const isPlainTextLogs = group === 'logs' && action === 'show' &&
+      (normalizedArgs.includes('--format=text') ||
+        (normalizedArgs.includes('--format') && normalizedArgs[normalizedArgs.indexOf('--format') + 1] === 'text'))
     if (command === 'exit') {
       err = '请关闭模块 WebUI 页面退出终端'
       code = 1
-    } else if (command === 'help' || command.startsWith('help ')) {
-      out = getHelp(command.slice(4).trim())
+    } else if (group === 'help' || group === '--help' || group === '-h') {
+      out = getHelp(normalizedArgs.slice(1).join(' ').trim())
       kind = 'help'
     } else if (command.startsWith('!')) {
       const value = command.slice(1).trim()
@@ -218,12 +223,14 @@ async function run(raw: string) {
     } else {
       const result = await ctl(args)
       ;({ out, err, code } = result)
-      // 命令仍显示原有结果，但成功标记必须同时满足 JSON 契约与退出码。
-      const decoded = decodeCtlResult(result)
-      failed = !decoded.ok
-      if (failed && !err && (decoded.code.startsWith('transport.') || !out)) err = decoded.message
-      if (!args.includes('--raw')) out = formatCtlOutput(out)
-      if (['service', 'sub', 'node', 'catalog'].includes(args[0])) void refreshCompletions()
+      if (!isPlainTextLogs || code !== 0) {
+        // 命令仍显示原有结果，但成功标记必须同时满足 JSON 契约与退出码。
+        const decoded = decodeCtlResult(result)
+        failed = !decoded.ok
+        if (failed && !err && (decoded.code.startsWith('transport.') || !out)) err = decoded.message
+        out = formatCtlOutput(out)
+      }
+      if (['service', 'sub', 'node', 'catalog'].includes(group || '')) void refreshCompletions()
     }
     failed ||= code !== 0
     append(resultOutput, kind, out)

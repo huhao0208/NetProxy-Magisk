@@ -30,16 +30,16 @@ stop_worker_processes() {
   rm -rf /dev/netproxy/*worker.pid.lock 2> /dev/null || true
 }
 
-# SIGTERM 关闭核心，由 eBPF 入站生命周期负责清理内核资源。
-if [ -x "$MODDIR/netproxyctl" ]; then
-  "$MODDIR/netproxyctl" service stop > /dev/null 2>&1 || true
-fi
-
-# 后台 Worker 独立于代理核心运行，卸载时单独停止。
+# 先停止后台 Worker，避免卸载停服窗口内被调度任务或管理接口重新拉起 sing-box。
 if [ -x "$MODDIR/bin/netproxyctl" ]; then
   "$MODDIR/bin/netproxyctl" __internal worker stop \
     --module-dir "$MODDIR" > /dev/null 2>&1 || true
 fi
 stop_worker_processes
+
+# SIGTERM 关闭核心，由 eBPF 入站生命周期负责清理内核资源。
+if [ -x "$MODDIR/netproxyctl" ]; then
+  "$MODDIR/netproxyctl" service stop > /dev/null 2>&1 || true
+fi
 
 rm -rf /dev/netproxy 2> /dev/null || true

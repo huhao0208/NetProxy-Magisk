@@ -236,7 +236,7 @@ validate_stage() {
 stop_proxy_if_running() {
   has_existing_user_data || return 0
   [ -x "$LIVE_DIR/bin/netproxyctl" ] || return 1
-  if pidof -s "$LIVE_DIR/bin/sing-box" >/dev/null 2>&1; then
+  if pidof "$LIVE_DIR/bin/sing-box" >/dev/null 2>&1; then
     PROXY_WAS_RUNNING=true
   fi
   # Worker 可能独立运行；即使核心已停止，也必须确认调度进程已退出。
@@ -327,6 +327,7 @@ copy_user_data_locked() {
       if [ "$entry" = config ]; then
         # 用户配置可包含核心持久状态；清理升级前遗留的旧遥测目录，内置远程规则由本次安装包提供。
         rm -rf "$snapshot/current/config/telemetry" "$snapshot/current/config/singbox/rules/remote" \
+          && mkdir -p "$snapshot/current/config/singbox/rules" \
           && cp -a "$MODPATH/config/singbox/rules/remote" "$snapshot/current/config/singbox/rules/remote" \
           || { failed=true; break; }
       fi
@@ -395,7 +396,7 @@ with_user_data_locks() (
   exec 9>/dev/netproxy/service.lock.flock
   # mksh 默认关闭外部命令的额外描述符，必须显式重定向传给 flock。
   flock -n 9 9>&9 || exit 1
-  mkdir -p "$LIVE_DIR/config/inbound" || exit 1
+  mkdir -p "$LIVE_DIR/config/inbound" "$LIVE_DIR/config/singbox" "$LIVE_DIR/data" || exit 1
   exec 8>"$LIVE_DIR/config/inbound/inbound.json.lock"
   flock -n 8 8>&8 || exit 1
   exec 7>"$LIVE_DIR/config/module.json.lock"
@@ -533,6 +534,12 @@ finish_install() {
   local result="$?"
   trap - EXIT HUP INT TERM
   stop_key_listener
+  if [ "$result" -ne 0 ] && [ "${STAGE_CLEANUP_ARMED:-false}" = true ] \
+    && [ -n "${MODPATH:-}" ] && [ -d "$MODPATH" ] \
+    && [ "$(cd "$MODPATH" 2>/dev/null && pwd -P)" != "$LIVE_DIR" ]; then
+    # 前台安装失败时清理独立暂存目录，避免 Magisk 重启后误将不完整或失败的暂存目录提升覆盖现网模块。
+    rm -rf "$MODPATH"
+  fi
   [ ! -d "${INSTALL_TMP:-}" ] || rm -rf "$INSTALL_TMP"
   return "$result"
 }
@@ -585,6 +592,9 @@ ui_print "  版本: $(grep_prop version "$INSTALL_TMP/module.prop")"
 choose_install_mode || exit 1
 print_title "准备安装"
 print_step "解压与校验安装包..."
+if [ "$(cd "$MODPATH" && pwd -P)" != "$LIVE_DIR" ]; then
+  STAGE_CLEANUP_ARMED=true
+fi
 unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
   && [ -s "$MODPATH/NetProxy.apk" ] && validate_stage && set_permissions \
   || { print_error "安装包或权限检查失败"; exit 1; }
@@ -595,7 +605,9 @@ synchronize_user_data && set_permissions || { print_error "保留用户数据或
 NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init > "$INSTALL_TMP/api.log" 2>&1 \
   || { print_error "管理接口凭据初始化失败，未替换当前模块"; exit 1; }
 if [ "${BOOTMODE:-false}" = true ]; then
-  NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" config check > "$INSTALL_TMP/check.log" 2>&1 \
+  # 隔离校验目录，避免前台配置检查与在线服务争抢 /dev/netproxy/service.lock.flock。
+  NETPROXY_MODULE_DIR="$MODPATH" NETPROXY_DEV_ROOT="$INSTALL_TMP/check" \
+    "$MODPATH/bin/netproxyctl" config check > "$INSTALL_TMP/check.log" 2>&1 \
     || { print_error "配置检查失败，未替换当前模块；请检查安装模式与当前配置"; exit 1; }
   print_ok "模块配置检查通过"
 fi

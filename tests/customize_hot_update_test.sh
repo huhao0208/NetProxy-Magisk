@@ -744,7 +744,7 @@ test_installer_entrypoints() (
   if run_foreground; then exit 1; fi
   grep -Fq '管理接口凭据初始化失败' "$WORKDIR/install-output"
   assert_value "$LIVE/module.prop" version=current
-  [ -d "$STAGE" ]
+  [ ! -e "$STAGE" ]
   # 保留数据安装会先验证现有 Catalog，再初始化新包 API。
   [ "$(sed -n '1p' "$CALL_LOG")" = 'catalog list' ]
   [ "$(sed -n '2p' "$CALL_LOG")" = 'api init' ]
@@ -761,7 +761,7 @@ test_installer_entrypoints() (
   export TEST_CONFIG_CHECK TEST_PIDOF
   if run_foreground; then exit 1; fi
   assert_value "$LIVE/module.prop" version=current
-  [ -d "$STAGE" ]
+  [ ! -e "$STAGE" ]
   grep -q '^config check$' "$CALL_LOG"
   ! grep -q '^service stop$' "$CALL_LOG"
   ! grep -q '^__internal worker stop' "$CALL_LOG"
