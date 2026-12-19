@@ -85,6 +85,9 @@ func TestDefaultTimeoutDoesNotPreemptSubscriptionMutation(t *testing.T) {
 	if got := defaultTimeoutFor([]string{"service", "start"}); got != serviceStartTimeout {
 		t.Fatalf("service start timeout = %s, want %s", got, serviceStartTimeout)
 	}
+	if got := defaultTimeoutFor([]string{"service", "toggle"}); got != serviceStartTimeout {
+		t.Fatalf("service toggle timeout = %s, want %s", got, serviceStartTimeout)
+	}
 }
 
 func TestInternalUsageOnlyListsProcessEntrypoints(t *testing.T) {

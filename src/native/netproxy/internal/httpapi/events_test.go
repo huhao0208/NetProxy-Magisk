@@ -863,3 +863,57 @@ func TestEventHubReleasesRetainedSnapshotsOnExit(t *testing.T) {
 		t.Fatalf("eventHub 退出后仍保留 %d 个快照缓存", retainedSnapshots)
 	}
 }
+
+func TestStreamEventsReconnectDoesNotDeadlockDuringHubExit(t *testing.T) {
+	server := resourceFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	h := &eventHub{
+		server:  server,
+		ctx:     ctx,
+		cancel:  cancel,
+		clients: make(map[*eventSubscriber]struct{}),
+		latest:  make(map[string]eventMessage),
+		wake:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+	}
+	server.events = h
+	// 预先取消旧 hub，再让清理流程在短暂延迟后释放快照并关闭 done，复现 AB-BA 锁竞争窗口。
+	cancel()
+	go func() {
+		time.Sleep(25 * time.Millisecond)
+		h.releaseRetainedSnapshots()
+		close(h.done)
+	}()
+
+	reqCtx, reqCancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer reqCancel()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/events?topics=subscriptions", nil).WithContext(reqCtx)
+	recorder := httptest.NewRecorder()
+	finished := make(chan struct{})
+	go func() {
+		server.streamEvents(recorder, request)
+		close(finished)
+	}()
+
+	// 等待新 hub 建立后立即取消客户端请求；若发生 AB-BA 死锁，此等待会直接超时。
+	deadline := time.After(2 * time.Second)
+	for {
+		server.eventMu.Lock()
+		current := server.events
+		server.eventMu.Unlock()
+		if current != nil && current != h {
+			reqCancel()
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("重连 SSE 时与旧 eventHub 退出发生死锁")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("streamEvents 退出超时")
+	}
+}

@@ -19,6 +19,7 @@ import (
 	moduleconfig "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/config"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/logfile"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/processlock"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/provider"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/serviceapi"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/subscription"
@@ -638,6 +639,15 @@ func acquirePID(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	// 用独立 flock 串行化 PID 锁检测与写入，消除多进程并发启动 Worker 的 TOCTOU 竞态。
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	guard, err := processlock.Acquire(ctx, path+".acquire.flock")
+	if err != nil {
+		return err
+	}
+	defer guard.Release()
+
 	lock := path + ".lock"
 	if err := os.Mkdir(lock, 0o700); err != nil {
 		if os.IsExist(err) {
@@ -654,7 +664,8 @@ func acquirePID(path string) error {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(lock, "pid"), []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
+	pidText := []byte(fmt.Sprintf("%d\n", os.Getpid()))
+	if err := writeFileAtomic(filepath.Join(lock, "pid"), pidText); err != nil {
 		_ = os.RemoveAll(lock)
 		return err
 	}
@@ -662,7 +673,7 @@ func acquirePID(path string) error {
 		_ = os.RemoveAll(lock)
 		return fmt.Errorf("后台 Worker 已在运行: %d", pid)
 	}
-	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
+	if err := writeFileAtomic(path, pidText); err != nil {
 		_ = os.RemoveAll(lock)
 		return err
 	}
@@ -670,10 +681,36 @@ func acquirePID(path string) error {
 }
 
 func releasePID(path string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if guard, err := processlock.Acquire(ctx, path+".acquire.flock"); err == nil {
+		defer guard.Release()
+	}
 	if readPID(path) == os.Getpid() && readPID(filepath.Join(path+".lock", "pid")) == os.Getpid() {
 		_ = os.Remove(path)
 		_ = os.RemoveAll(path + ".lock")
 	}
+}
+
+func writeFileAtomic(path string, content []byte) error {
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".pid-tmp-")
+	if err != nil {
+		return err
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err := temporary.Chmod(0o600); err != nil {
+		_ = temporary.Close()
+		return err
+	}
+	if _, err := temporary.Write(content); err != nil {
+		_ = temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temporaryPath, path)
 }
 
 func readPID(path string) int {

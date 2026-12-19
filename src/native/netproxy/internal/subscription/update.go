@@ -882,10 +882,9 @@ func watchCancellation(parent context.Context, dir, groupID string) (context.Con
 }
 
 func cancelled(ctx context.Context, dir, groupID string) bool {
-	select {
-	case <-ctx.Done():
+	// 仅显式取消计为用户取消；外层超时 (DeadlineExceeded) 应保留为超时失败而非取消。
+	if errors.Is(ctx.Err(), context.Canceled) {
 		return true
-	default:
 	}
 	if dir == "" {
 		return false

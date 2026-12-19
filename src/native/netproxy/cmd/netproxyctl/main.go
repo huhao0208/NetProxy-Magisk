@@ -134,7 +134,7 @@ func defaultTimeoutFor(args []string) time.Duration {
 	if len(args) > 1 && args[0] == "ruleset" && (args[1] == "update" || args[1] == "update-all") {
 		return 5 * time.Minute
 	}
-	if len(args) > 1 && (args[0] == "config" && args[1] == "apply" || args[0] == "service" && (args[1] == "restart" || args[1] == "reload")) {
+	if len(args) > 1 && (args[0] == "config" && args[1] == "apply" || args[0] == "service" && (args[1] == "restart" || args[1] == "reload" || args[1] == "toggle")) {
 		return serviceStartTimeout
 	}
 	return defaultCommandTimeout

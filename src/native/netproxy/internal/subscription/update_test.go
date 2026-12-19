@@ -1049,3 +1049,16 @@ func TestUpdateAcceptedContentClearsAbsentValidators(t *testing.T) {
 		t.Fatalf("新 Provider 沿用了过期验证器: %+v %v", after, err)
 	}
 }
+
+func TestCancelledDistinguishesDeadlineFromCancel(t *testing.T) {
+	expired, cancelExpired := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancelExpired()
+	if cancelled(expired, "", "fixture") {
+		t.Fatal("DeadlineExceeded 不应被误判为用户取消")
+	}
+	canceledCtx, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if !cancelled(canceledCtx, "", "fixture") {
+		t.Fatal("显式 Canceled 未被识别为用户取消")
+	}
+}

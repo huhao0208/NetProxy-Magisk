@@ -154,8 +154,16 @@ func StartService(ctx context.Context, options Options) (err error) {
 			readyAt = time.Now().Unix()
 		}
 		var identity []ServiceIdentity
-		if state.PID == int64(pid) && state.CoreStartedAtMillis == startedAt && state.ActiveBackend != "" {
-			identity = append(identity, ServiceIdentity{state.ActiveBackend, startedAt})
+		if startedAt > 0 {
+			backend := state.ActiveBackend
+			if state.PID != int64(pid) || state.CoreStartedAtMillis != startedAt || (backend != "ebpf" && backend != "tun") {
+				if configured, loadErr := inbound.Load(options.InboundConfig); loadErr == nil {
+					backend = configured.Backend
+				}
+			}
+			if backend == "ebpf" || backend == "tun" {
+				identity = append(identity, ServiceIdentity{backend, startedAt})
+			}
 		}
 		if _, err := applyConfiguredNetwork(ctx, options, reloadNetworkConfig); err != nil {
 			return err
@@ -202,12 +210,15 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 		return failServiceStart(options, 0, 0, "service.launch_failed", "sing-box 进程启动失败", err)
 	}
 	pid := command.Process.Pid
+	// 常驻 Worker 进程须异步回收 sing-box 子进程，避免仅调用 Release 留下 defunct 僵尸进程。
+	go func() {
+		_ = command.Wait()
+	}()
 	if err := ensureSingBoxRootCgroup(pid); err != nil {
 		_ = logFile.Close()
 		cause := &lifecycleFailure{"service.cgroup_failed", "sing-box 无法加入 root cgroup: " + err.Error(), err}
 		return failServiceStart(options, pid, 0, cause.code, "", checkpoint.failure(logFile.Name(), cause))
 	}
-	_ = command.Process.Release()
 	_ = logFile.Close()
 	startedAt := time.Now().Unix()
 	if err := writeServiceState(options.StateFile, "starting", int64(pid), startedAt, 0, ""); err != nil {

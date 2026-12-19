@@ -88,27 +88,37 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r.Context(), invalid("此连接不支持实时输出"))
 		return
 	}
-	s.eventMu.Lock()
-	if s.stopping.Load() {
-		s.eventMu.Unlock()
-		s.fail(w, r.Context(), busy())
-		return
-	}
-	h := s.events
-	if h != nil {
-		h.mu.Lock()
-		if h.ctx.Err() != nil {
-			h.mu.Unlock()
-			<-h.done
-			h = nil
+	var h *eventHub
+	for {
+		s.eventMu.Lock()
+		if s.stopping.Load() {
+			s.eventMu.Unlock()
+			s.fail(w, r.Context(), busy())
+			return
 		}
-	}
-	if h == nil {
-		ctx, cancel := context.WithCancel(s.lifetime)
-		h = &eventHub{server: s, ctx: ctx, cancel: cancel, clients: make(map[*eventSubscriber]struct{}),
-			latest: make(map[string]eventMessage), wake: make(chan struct{}, 1), done: make(chan struct{})}
-		s.events = h
-		h.mu.Lock()
+		h = s.events
+		if h != nil {
+			h.mu.Lock()
+			if h.ctx.Err() != nil {
+				done := h.done
+				h.mu.Unlock()
+				// 释放 s.eventMu 后再等待旧 hub 结束，避免与 releaseRetainedSnapshots 产生 AB-BA 死锁。
+				s.eventMu.Unlock()
+				select {
+				case <-done:
+					continue
+				case <-r.Context().Done():
+					return
+				}
+			}
+		} else {
+			ctx, cancel := context.WithCancel(s.lifetime)
+			h = &eventHub{server: s, ctx: ctx, cancel: cancel, clients: make(map[*eventSubscriber]struct{}),
+				latest: make(map[string]eventMessage), wake: make(chan struct{}, 1), done: make(chan struct{})}
+			s.events = h
+			h.mu.Lock()
+		}
+		break
 	}
 	if len(h.clients) >= 8 {
 		h.mu.Unlock()
