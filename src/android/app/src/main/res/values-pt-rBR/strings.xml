@@ -864,4 +864,20 @@
     <string name="a_no_match">No matching nodes. Try another keyword.</string>
     <string name="a_subscription_title">Subscriptions</string>
     <string name="a_count_items">%1$d items</string>
+    <string name="rulesets">Atualização de regras</string>
+    <string name="rulesets_read_failed">Não é possível ler os conjuntos de regras</string>
+    <string name="a_settings_rulesets_sub">Status das regras remotas e atualização manual</string>
+    <string name="rulesets_summary">Conjuntos de regras remotos</string>
+    <string name="rulesets_count">Conjuntos de regras remotos: %1$d</string>
+    <string name="rulesets_update_all">Atualizar tudo</string>
+    <string name="rulesets_updating">Atualizando…</string>
+    <string name="rulesets_update">Atualizar</string>
+    <string name="rulesets_update_failed">Falha ao atualizar o conjunto de regras. Verifique o serviço e os registros</string>
+    <string name="rulesets_hint">As regras remotas são atualizadas automaticamente pelo núcleo. A atualização manual é sequencial e atualiza o cache do núcleo.</string>
+    <string name="rulesets_empty">Nenhum conjunto de regras remoto</string>
+    <string name="rulesets_updated">Conjunto de regras atualizado</string>
+    <string name="rulesets_updated_all">Todos os conjuntos de regras foram atualizados</string>
+    <string name="rulesets_unavailable">Inicie o serviço e verifique a configuração do Clash API</string>
+    <string name="rulesets_not_found">Conjunto de regras remoto não encontrado</string>
+    <string name="rulesets_item_meta">%1$s · %2$d regras · %3$s</string>
 </resources>

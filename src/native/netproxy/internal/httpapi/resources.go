@@ -24,6 +24,7 @@ const (
 	resourceReadTimeout         = 30 * time.Second
 	resourceWriteTimeout        = 120 * time.Second
 	resourceSubscriptionTimeout = 10 * time.Minute
+	resourceRuleSetTimeout      = 5 * time.Minute
 	resourceMaxLogLines         = 2000
 )
 
@@ -61,6 +62,9 @@ func (s *Server) registerResources() {
 	s.route("GET /api/v1/subscriptions/{id}/history", resourceReadTimeout, false, s.subscriptionHistory)
 	s.route("GET /api/v1/subscriptions/{id}/progress", resourceReadTimeout, false, s.subscriptionProgress)
 	s.route("POST /api/v1/subscriptions/{id}/cancel", resourceReadTimeout, false, s.cancelSubscription)
+	s.route("GET /api/v1/rule-sets", resourceReadTimeout, false, s.listRuleSets)
+	s.route("POST /api/v1/rule-sets/update", resourceWriteTimeout, true, s.updateRuleSet)
+	s.route("POST /api/v1/rule-sets/update-all", resourceRuleSetTimeout, true, s.updateAllRuleSets)
 	s.route("GET /api/v1/configs", resourceReadTimeout, false, s.listConfigs)
 	s.route("GET /api/v1/config", resourceReadTimeout, false, s.readConfig)
 	s.route("PUT /api/v1/config", resourceWriteTimeout, true, s.saveConfig)
@@ -443,6 +447,36 @@ func (s *Server) cancelSubscription(ctx context.Context, r *http.Request) (contr
 	}
 	requested, err := subscription.RequestCancel(s.options.CatalogRoot, metadata.ID, s.options.ProgressDir)
 	return contract.Success("subscription.cancelled", subscription.CancelMessage(requested), map[string]any{"id": metadata.ID, "requested": requested}), err
+}
+
+func (s *Server) listRuleSets(ctx context.Context, r *http.Request) (contract.Result, error) {
+	if _, err := resourceQuery(r); err != nil {
+		return contract.Result{}, err
+	}
+	data, err := service.ListRuleSets(ctx, s.controlOptions())
+	return contract.Success("ruleset.list", "远程规则集", data), err
+}
+
+func (s *Server) updateRuleSet(ctx context.Context, r *http.Request) (contract.Result, error) {
+	var input struct {
+		Name string `json:"name"`
+	}
+	if err := resourceDecode(r, &input); err != nil {
+		return contract.Result{}, err
+	}
+	if strings.TrimSpace(input.Name) == "" {
+		return contract.Result{}, invalid("规则集名称不能为空")
+	}
+	data, err := service.UpdateRuleSet(ctx, s.controlOptions(), input.Name)
+	return contract.Success("ruleset.updated", "规则集更新完成", data), err
+}
+
+func (s *Server) updateAllRuleSets(ctx context.Context, r *http.Request) (contract.Result, error) {
+	if err := resourceEmptyRequest(r); err != nil {
+		return contract.Result{}, err
+	}
+	data, err := service.UpdateAllRuleSets(ctx, s.controlOptions())
+	return contract.Success("ruleset.updated_all", "全部规则集更新完成", data), err
 }
 
 // 代理下载失败可再直连一次，随后仍需给校验与事务收尾保留预算。

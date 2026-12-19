@@ -53,6 +53,10 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
+    data object RuleSets : Route
+
+    @Parcelize
+    @Serializable
     data object ThemeSettings : Route
 
     @Parcelize

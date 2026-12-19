@@ -73,6 +73,8 @@ func (c *cli) run(ctx context.Context, args []string) int {
 		handler = c.policy
 	case "sub":
 		handler = c.subscription
+	case "ruleset":
+		handler = c.ruleset
 	case "mode":
 		handler = c.mode
 	case "network":
@@ -128,6 +130,9 @@ func defaultTimeoutFor(args []string) time.Duration {
 	}
 	if len(args) > 1 && args[0] == "service" && args[1] == "start" {
 		return serviceStartTimeout
+	}
+	if len(args) > 1 && args[0] == "ruleset" && (args[1] == "update" || args[1] == "update-all") {
+		return 5 * time.Minute
 	}
 	if len(args) > 1 && (args[0] == "config" && args[1] == "apply" || args[0] == "service" && (args[1] == "restart" || args[1] == "reload")) {
 		return serviceStartTimeout

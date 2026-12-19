@@ -17,6 +17,7 @@ import com.fanjv.netproxy.feature.dashboard.presentation.CatalogDashboardViewMod
 import com.fanjv.netproxy.feature.kernel.presentation.SingBoxConfigViewModel
 import com.fanjv.netproxy.feature.logs.presentation.LogsViewModel
 import com.fanjv.netproxy.feature.recovery.presentation.RecoveryViewModel
+import com.fanjv.netproxy.feature.ruleset.presentation.RuleSetsViewModel
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyGroupEditorViewModel
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyViewModel
 import com.fanjv.netproxy.feature.inbound.presentation.InboundViewModel
@@ -80,6 +81,7 @@ internal class NetProxyViewModelFactory(
             )
 
             LogsViewModel::class.java -> LogsViewModel(container.logRepository)
+            RuleSetsViewModel::class.java -> RuleSetsViewModel(container.ruleSetRepository)
             RecoveryViewModel::class.java -> RecoveryViewModel(
                 container.configBackupStore,
                 container.configRepository,

@@ -896,4 +896,20 @@
     <string name="a_no_match">没有找到匹配的节点，试试其他关键词。</string>
     <string name="a_subscription_title">订阅</string>
     <string name="a_count_items">%1$d 条</string>
+    <string name="rulesets">规则更新</string>
+    <string name="rulesets_read_failed">无法读取规则集</string>
+    <string name="a_settings_rulesets_sub">远程规则状态与手动更新</string>
+    <string name="rulesets_summary">远程规则集</string>
+    <string name="rulesets_count">远程规则集：%1$d</string>
+    <string name="rulesets_update_all">全部更新</string>
+    <string name="rulesets_updating">正在更新…</string>
+    <string name="rulesets_update">更新</string>
+    <string name="rulesets_update_failed">规则集更新失败，请检查服务状态与日志</string>
+    <string name="rulesets_hint">远程规则由 sing-box 按配置周期自动更新；手动更新按顺序执行并刷新核心缓存。</string>
+    <string name="rulesets_empty">没有远程规则集</string>
+    <string name="rulesets_updated">规则集已更新</string>
+    <string name="rulesets_updated_all">全部规则集已更新</string>
+    <string name="rulesets_unavailable">请启动服务并检查 Clash API 配置</string>
+    <string name="rulesets_not_found">远程规则集不存在</string>
+    <string name="rulesets_item_meta">%1$s · %2$d 条 · %3$s</string>
 </resources>

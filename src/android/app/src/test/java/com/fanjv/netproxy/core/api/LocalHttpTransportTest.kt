@@ -605,6 +605,14 @@ class LocalHttpTransportTest {
         assertThrows(IOException::class.java) { exact.reset() }
     }
 
+    @Test fun requestTimeoutMatchesServerBudgets() {
+        assertEquals(30_000L, requestTimeoutMillis("/rule-sets", mutation = false))
+        assertEquals(135_000L, requestTimeoutMillis("/rule-sets/update", mutation = true))
+        assertEquals(315_000L, requestTimeoutMillis("/rule-sets/update-all", mutation = true))
+        assertEquals(615_000L, requestTimeoutMillis("/subscriptions/update-all", mutation = true))
+        assertEquals(60_000L, requestTimeoutMillis("/android/apps", mutation = false))
+    }
+
     private suspend fun read(): String = transport.request("GET", "/info", null, emptyMap(), false) { _, input ->
         input.readBytes().toString(Charsets.UTF_8)
     }

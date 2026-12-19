@@ -124,6 +124,9 @@ HTTP 保存必须提供读取时的 revision。发生 `config.conflict` 时重�
 | `POST /subscriptions/update-all` | 更新全部订阅。部分失败仍返回错误，`data.updated`、`failed` 分别列出成功和失败的资源 ID；`persisted_failed` 是失败项中已提交的子集 |
 | `GET /subscriptions/{id}/history`、`progress` | 历史与当前进度 |
 | `POST /subscriptions/{id}/cancel` | 请求取消下载；`requested` 表示是否已发出取消请求，不代表已回滚 |
+| `GET /rule-sets` | 读取远程规则集状态：`name/type/vehicle_type/behavior/rule_count/updated_at`；不返回本地或内联规则 |
+| `POST /rule-sets/update` | 正文 `{"name":"geosite/google"}`，刷新单个远程规则集；名称作为 JSON 字段传递，不拼入 URL 路径 |
+| `POST /rule-sets/update-all` | 串行刷新全部远程规则集，返回 `updated` 与 `failed` 名称数组；部分失败仍返回错误并保留已更新摘要 |
 | `GET /configs` | 配置目标与可编辑状态 |
 | `GET/PUT /config?target=...` | 读取、保存配置 |
 | `POST /config/validate?target=...` | 仅校验候选，不保存 |
@@ -140,6 +143,8 @@ HTTP 保存必须提供读取时的 revision。发生 `config.conflict` 时重�
 订阅添加与编辑支持 `name/url/user_agent/hwid/custom_headers/auto_update/update_interval/update_via_proxy/include/exclude/allow_insecure/download_timeout`。`update_interval` 与 `download_timeout` 使用秒；下载方式为 `auto/always/never`，分别对应自动、代理、直连。编辑时省略字段保留原值，清空请求头使用空对象，而不是 null。
 
 `subscriptions` 事件与列表接口返回同一组摘要，包含本地资源与 URL 订阅；更新订阅操作只处理 URL 订阅。
+
+规则集接口从当前 sing-box 的 `experimental.clash_api` 读取控制地址和密钥，并只调用本机 Clash API。核心未运行、未配置控制地址或鉴权失败返回 `503 ruleset.unavailable`；不存在的远程规则集返回 `404 ruleset.not_found`；上游刷新失败返回 `502 ruleset.update_failed`。接口响应与错误不会包含 Clash API 密钥，也不会跟随重定向。更新写入核心缓存而非主配置，`update-all` 串行执行，不增加后台轮询。
 
 策略组快照中，`live=true` 表示分组、成员和 `selected` 来自当前核心。`live=false` 不代表已停服。仅在 `can_select_offline=true` 时可用实例标识 `0` 设置 Selector 下次启动的默认成员。校准中、过渡态及纯配置查询不提供离线写入许可。配置快照读取主配置定义的组、显式成员、引用的持久化 Catalog 成员和 `configured_default`。无法离线展开的 Provider 列在 `unavailable_providers`；不返回运行时选择或延迟，也不访问外部 Provider。选择与测速均须传快照的 `core_started_at_millis` 和原始 `group_tag`；选择还须传 `member_tag`。`policy.delay_requested` 仅代表核心接受测速，不表示结果已更新。核心变更返回 `409`；如果返回 `policy.outcome_unknown`，请重新读取快照核对，不自动重发写入。
 

@@ -88,6 +88,19 @@ configured_backend 是保存的入站；active_backend 仅在 ready 且 PID/API 
   sub cancel <名称>                取消更新任务
 `,
   },
+  ruleset: {
+    overview: 'ruleset <命令>  规则资源',
+    actions: ['list', 'update', 'update-all'],
+    help: `ruleset - 远程规则资源
+
+  ruleset list             查看远程规则集、条目数与更新时间
+  ruleset update <名称>    刷新单个远程规则集
+  ruleset update-all       按顺序刷新全部远程规则集
+
+规则更新需要 sing-box 服务正在运行；工具调用内核 Clash API 下载并写入核心缓存，不改静态配置。
+核心仍按配置周期自动更新，手动操作不会创建后台轮询任务。
+`,
+  },
   mode: {
     overview: 'mode <模式>     出站模式',
     actions: [],

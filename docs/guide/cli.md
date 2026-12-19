@@ -31,7 +31,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl help'
 ## 命令组
 
 ```text
-service  catalog  node  sub  mode
+service  catalog  node  sub  ruleset  mode
 network  app      ebpf  config  logs  api
 ```
 
@@ -92,6 +92,16 @@ su -c '/data/adb/modules/netproxy/netproxyctl sub cancel <分组 ID>'
 ```
 
 节点引用固定为 `<分组ID>/<tag>`。自定义订阅 Header 使用 `--headers-file`，避免鉴权信息出现在 `/proc/<pid>/cmdline`。
+
+## 规则资源
+
+```sh
+su -c '/data/adb/modules/netproxy/netproxyctl ruleset list'
+su -c '/data/adb/modules/netproxy/netproxyctl ruleset update "geosite/google"'
+su -c '/data/adb/modules/netproxy/netproxyctl ruleset update-all'
+```
+
+`ruleset list` 只返回远程规则集的名称、类型、行为、条目数与更新时间。单条更新需要服务正在运行；`update-all` 按名称顺序串行刷新，避免移动网络并发下载和核心内存峰值。更新结果写入 sing-box 核心缓存，不改静态 `config.json`；核心原有自动更新周期不变，不创建额外轮询任务。
 
 ## 分应用与网络策略
 

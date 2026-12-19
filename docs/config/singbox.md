@@ -108,6 +108,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl config apply --revision <读到的
 
 - `route.rule_set` 支持原生 inline、local、remote 规则集。自定义分流直接写入 `route.rules` 和 `dns.rules`。
 - `rules/remote/`：模块内置的 `.srs` 规则资源，由 sing-box 更新，不通过配置编辑器修改。
+- 核心按各远程规则集的 `update_interval` 自动更新；Android「规则更新」、`ruleset` CLI 与模块 API 可读取状态并手动刷新。手动刷新通过原生 Clash API 串行执行，写入核心缓存，不改静态配置或 `update_interval`；服务未运行时不可用。
 
 保留配置升级时会保留主配置和自定义文件，`rules/remote/` 使用安装包提供的资源。
 

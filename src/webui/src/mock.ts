@@ -22,6 +22,12 @@ const GROUPS = [
   { ...GROUP_DEFAULTS, id: 'demo-sub', name: '示例订阅', runtime_tag: '示例订阅', type: 'subscription' as const, node_count: 2, revision: 3, auto_update: true, update_interval: 86400 },
 ]
 
+const RULESETS = [
+  { name: 'geosite/category-ads-all', type: 'Rule', vehicle_type: 'REMOTE', behavior: 'BINARY', rule_count: 916, updated_at: '2026-12-17T10:38:00+08:00' },
+  { name: 'geosite/google', type: 'Rule', vehicle_type: 'REMOTE', behavior: 'BINARY', rule_count: 1090, updated_at: '2026-12-17T10:38:00+08:00' },
+  { name: 'geoip/cn', type: 'Rule', vehicle_type: 'REMOTE', behavior: 'BINARY', rule_count: 5427, updated_at: '2026-12-17T10:38:00+08:00' },
+]
+
 const NODE = { tag: 'demo-node', protocol: 'socks', server: 'example.test', port: 1080 }
 let serviceState = 'stopped'
 const availableModes = ['Proxy', 'Rule', 'Direct']
@@ -173,6 +179,30 @@ function execute(args: string[]): CtlResult<unknown> {
     if (action === 'list') return response('subscription.list', '订阅列表', GROUPS.filter(group => group.type === 'subscription'))
     if (!COMMANDS.sub.actions.some(value => value === action)) return failure('usage.invalid', '未知订阅操作')
     return response(`subscription.${action || 'list'}`, '订阅操作完成', {})
+  }
+
+  if (command === 'ruleset') {
+    if (!action || action === 'list') {
+      if (serviceState !== 'ready') return failure('ruleset.unavailable', '请启动服务并检查 Clash API 配置')
+      return response('ruleset.list', '远程规则集', RULESETS)
+    }
+    if (action === 'update') {
+      if (clean.length !== 3) return failure('usage.invalid', '用法: ruleset update <名称>')
+      if (serviceState !== 'ready') return failure('ruleset.unavailable', '请启动服务并检查 Clash API 配置')
+      const item = RULESETS.find(ruleSet => ruleSet.name === clean[2])
+      if (!item) return failure('ruleset.not_found', '远程规则集不存在')
+      item.updated_at = '2026-12-18T00:00:00+08:00'
+      return response('ruleset.updated', '规则集更新完成', { name: item.name })
+    }
+    if (action === 'update-all') {
+      if (clean.length !== 2) return failure('usage.invalid', '用法: ruleset update-all')
+      if (serviceState !== 'ready') return failure('ruleset.unavailable', '请启动服务并检查 Clash API 配置')
+      for (const item of RULESETS) item.updated_at = '2026-12-18T00:00:00+08:00'
+      return response('ruleset.updated_all', '全部规则集更新完成', {
+        updated: RULESETS.map(item => item.name), failed: [],
+      })
+    }
+    return failure('usage.invalid', '用法: ruleset list|update <名称>|update-all')
   }
 
   if (command === 'node') {

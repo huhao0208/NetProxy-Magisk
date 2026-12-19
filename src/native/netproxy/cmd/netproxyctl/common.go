@@ -48,6 +48,7 @@ func (c *cli) help() {
   netproxyctl [--json] [--timeout <秒|时长>] node list|show|get|export|add|import|edit|remove
   netproxyctl [--json] [--timeout <秒|时长>] policy groups | select <策略组标签> <成员标签> | delay <策略组标签>
   netproxyctl [--json] [--timeout <秒|时长>] sub list|show|add|edit|update|update-all|remove|history|cancel
+  netproxyctl [--json] [--timeout <秒|时长>] ruleset list|update <名称>|update-all
   netproxyctl [--json] [--timeout <秒|时长>] mode [模式名称]（不带参数列出配置中的模式）
   netproxyctl [--json] [--timeout <秒|时长>] network evaluate --type <wifi|not_wifi> [--ssid <名称>]
   netproxyctl [--json] [--timeout <秒|时长>] network wifi-list
@@ -66,6 +67,7 @@ func (c *cli) help() {
 资源节点引用为 <group-id>/<tag>；策略操作使用 policy groups 返回的原始标签。
 node import <文件> 会将文件中的全部节点追加到 default 本地配置组。
 默认命令超时为 30 秒，service start 默认 120 秒；订阅变更由各订阅下载超时控制。
+规则集更新需要 sing-box 正在运行，由核心 Clash API 串行刷新并写入核心缓存。
 所有命令均可使用 --timeout 显式覆盖。
 配置目标：singbox/config.json 为完整主配置，singbox/dns、singbox/inbounds、singbox/route 等为分区。
 模块设置：module 为完整 JSON，module/wifi 与 module/auto_start 分别编辑网络策略与开机自启。

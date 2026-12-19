@@ -866,4 +866,20 @@
     <string name="a_no_match">No matching nodes. Try another keyword.</string>
     <string name="a_subscription_title">Subscriptions</string>
     <string name="a_count_items">%1$d items</string>
+    <string name="rulesets">Rule updates</string>
+    <string name="rulesets_read_failed">Cannot read rule sets</string>
+    <string name="a_settings_rulesets_sub">Remote rule status and manual update</string>
+    <string name="rulesets_summary">Remote rule sets</string>
+    <string name="rulesets_count">Remote rule sets: %1$d</string>
+    <string name="rulesets_update_all">Update all</string>
+    <string name="rulesets_updating">Updating…</string>
+    <string name="rulesets_update">Update</string>
+    <string name="rulesets_update_failed">Rule set update failed. Check service status and logs</string>
+    <string name="rulesets_hint">Remote rules update automatically on the core schedule. Manual updates run one at a time and refresh the core cache.</string>
+    <string name="rulesets_empty">No remote rule sets</string>
+    <string name="rulesets_updated">Rule set updated</string>
+    <string name="rulesets_updated_all">All rule sets updated</string>
+    <string name="rulesets_unavailable">Start the service and check the Clash API configuration</string>
+    <string name="rulesets_not_found">Remote rule set not found</string>
+    <string name="rulesets_item_meta">%1$s · %2$d rules · %3$s</string>
 </resources>

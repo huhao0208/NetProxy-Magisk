@@ -104,12 +104,7 @@ internal class LocalHttpTransport internal constructor(
         decode: (Int, InputStream) -> T,
     ): T {
         val credentials = connect()
-        val timeout = when {
-            path == "/android/apps" -> 60_000L
-            !mutation -> 30_000L
-            path.startsWith("/subscriptions") -> 615_000L
-            else -> 135_000L
-        }
+        val timeout = requestTimeoutMillis(path, mutation)
         val request = requestBuilder(credentials, path, query)
             .method(method, body?.toString()?.toRequestBody(JSON_MEDIA_TYPE)).build()
         return execute(pinned(credentials.certificate_sha256), request, credentials, timeout) { response ->
@@ -390,4 +385,13 @@ internal class LimitedInputStream(input: InputStream, private val limit: Int) : 
     private fun checkLimit() {
         if (count > limit) throw IOException("Response body exceeds limit")
     }
+}
+
+/** 与服务端路由超时保持一致并预留 15 秒余量，避免客户端提前中止仍在执行的写入。 */
+internal fun requestTimeoutMillis(path: String, mutation: Boolean): Long = when {
+    path == "/android/apps" -> 60_000L
+    !mutation -> 30_000L
+    path.startsWith("/subscriptions") -> 615_000L
+    path == "/rule-sets/update-all" -> 315_000L
+    else -> 135_000L
 }

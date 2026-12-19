@@ -14,6 +14,8 @@ Android 管理器自动取得可信连接资料，通过 HTTPS API 管理模块�
 
 它适合无 Android 管理器的临时操作和排障，不维护另一份节点或订阅数据库。
 
+规则资源可通过 `ruleset list` 查看，使用 `ruleset update <名称>` 或 `ruleset update-all` 手动刷新；实际下载由运行中的 sing-box 完成，核心停止时返回不可用错误。
+
 ## Service API Dashboard
 
 sing-box Dashboard 使用 Service API，展示原生服务状态、节点组、连接与可观测性数据：

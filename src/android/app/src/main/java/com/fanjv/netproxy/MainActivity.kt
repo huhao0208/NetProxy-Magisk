@@ -70,6 +70,7 @@ import com.fanjv.netproxy.feature.logs.presentation.LogsScreen
 import com.fanjv.netproxy.feature.inbound.presentation.InboundSettingsScreen
 import com.fanjv.netproxy.feature.settings.presentation.NetworkMatchingScreen
 import com.fanjv.netproxy.feature.routing.presentation.RoutingRulesScreen
+import com.fanjv.netproxy.feature.ruleset.presentation.RuleSetsScreen
 import com.fanjv.netproxy.feature.settings.presentation.SettingsScreen
 import com.fanjv.netproxy.feature.recovery.presentation.RecoveryScreen
 import com.fanjv.netproxy.feature.theme.presentation.ThemeSettingsScreen
@@ -89,6 +90,7 @@ import com.fanjv.netproxy.navigation.Route.PolicyGroupEdit
 import com.fanjv.netproxy.navigation.Route.InboundSettings
 import com.fanjv.netproxy.navigation.Route.NetworkMatching
 import com.fanjv.netproxy.navigation.Route.RoutingRules
+import com.fanjv.netproxy.navigation.Route.RuleSets
 import com.fanjv.netproxy.navigation.Route.Recovery
 import com.fanjv.netproxy.navigation.Route.SubscriptionDetails
 import com.fanjv.netproxy.navigation.Route.SubscriptionEdit
@@ -254,6 +256,11 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
                 entry<RoutingRules> {
                     ModulePage(R.string.routing_rules, R.string.routing_read_failed, { navigator.pop() }) {
                         RoutingRulesScreen(onBack = { navigator.pop() })
+                    }
+                }
+                entry<RuleSets> {
+                    ModulePage(R.string.rulesets, R.string.rulesets_read_failed, { navigator.pop() }) {
+                        RuleSetsScreen(onBack = { navigator.pop() })
                     }
                 }
                 entry<KernelSettings> {

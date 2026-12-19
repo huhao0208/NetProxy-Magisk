@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -132,6 +133,13 @@ internal fun SettingsScreen(
                         trailingText = routingCount,
                         showChevron = true,
                         onClick = { navigator.push(Route.RoutingRules) },
+                    )
+                    ASettingRow(
+                        icon = Icons.Rounded.CloudSync,
+                        title = stringResource(R.string.rulesets),
+                        subtitle = stringResource(R.string.a_settings_rulesets_sub),
+                        showChevron = true,
+                        onClick = { navigator.push(Route.RuleSets) },
                     )
                     ASettingRow(
                         icon = Icons.Rounded.Code,

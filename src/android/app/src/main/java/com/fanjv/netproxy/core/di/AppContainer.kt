@@ -15,6 +15,7 @@ import com.fanjv.netproxy.feature.catalog.data.NodeRepository
 import com.fanjv.netproxy.feature.catalog.data.SubscriptionRepository
 import com.fanjv.netproxy.feature.logs.data.LogRepository
 import com.fanjv.netproxy.feature.recovery.data.ConfigBackupStore
+import com.fanjv.netproxy.feature.ruleset.data.RuleSetRepository
 import com.fanjv.netproxy.feature.proxy.data.PolicyDelayStore
 import com.fanjv.netproxy.feature.proxy.data.PolicyRepository
 import com.fanjv.netproxy.feature.inbound.data.InboundRepository
@@ -32,6 +33,7 @@ internal class AppContainer(context: Context) {
         java.io.File(appContext.filesDir, "config_backups")
     )
     val nodeRepository = NodeRepository(apiClient)
+    val ruleSetRepository = RuleSetRepository(apiClient)
     val configRepository = ConfigRepository(apiClient,
         awaitPendingWrites = configurationWrites::await,
         backup = configBackupStore::record)
