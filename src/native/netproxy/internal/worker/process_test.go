@@ -17,15 +17,30 @@ func TestStopWithinForceKillsUnresponsiveWorker(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("需要 /proc 才能验证进程等待")
 	}
-	command := exec.Command("/bin/sh", "-c", `trap '' TERM; while :; do sleep 0.1; done`)
+	directory := t.TempDir()
+	readyFile := filepath.Join(directory, "ready")
+	command := exec.Command(
+		"/bin/sh", "-c",
+		`trap '' TERM; : > "$1"; while :; do sleep 0.1; done`,
+		"sh", readyFile,
+	)
 	if err := command.Start(); err != nil {
 		t.Skipf("当前环境无法启动测试进程: %v", err)
 	}
 	t.Cleanup(func() { _ = command.Process.Kill() })
 	waited := make(chan error, 1)
 	go func() { waited <- command.Wait() }()
+	readyDeadline := time.Now().Add(3 * time.Second)
+	for {
+		if _, err := os.Stat(readyFile); err == nil {
+			break
+		}
+		if time.Now().After(readyDeadline) {
+			t.Fatal("测试进程未在限定时间内安装 SIGTERM 忽略并进入运行状态")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
-	directory := t.TempDir()
 	pidFile := filepath.Join(directory, "worker.pid")
 	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d\n", command.Process.Pid)), 0o600); err != nil {
 		t.Fatal(err)
