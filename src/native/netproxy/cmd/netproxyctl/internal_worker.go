@@ -32,6 +32,7 @@ func runWorker(ctx context.Context, args []string) error {
 	singBox := flags.String("sing-box", "", "sing-box 二进制路径")
 	serviceAddress := flags.String("service-address", "127.0.0.1:9090", "Service API 地址")
 	serviceSecret := flags.String("service-secret", "singbox", "Service API 密钥")
+	wait := flags.Duration("wait", 0, "等待 Worker 优雅退出的最长时间，超时后强制结束")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -97,7 +98,16 @@ func runWorker(ctx context.Context, args []string) error {
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "worker.started", Message: "后台 Worker 已启动", Data: status})
 		return nil
 	case "stop":
-		if err := worker.Stop(options); err != nil {
+		if *wait < 0 {
+			return errors.New("worker stop 的 --wait 不能为负")
+		}
+		var err error
+		if *wait > 0 {
+			err = worker.StopWithin(options, *wait)
+		} else {
+			err = worker.Stop(options)
+		}
+		if err != nil {
 			return err
 		}
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "worker.stopped", Message: "后台 Worker 已停止", Data: worker.Status{State: "stopped"}})

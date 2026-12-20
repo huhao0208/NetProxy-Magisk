@@ -179,8 +179,17 @@ func waitForWorkerPID(ctx context.Context, path string, pid int, timeout time.Du
 
 // Stop 请求 Worker 优雅退出。
 func Stop(options Options) error {
+	return stop(options, 0)
+}
+
+// StopWithin 在限定时间内等待 Worker 优雅退出，超时后强制结束。
+func StopWithin(options Options, grace time.Duration) error {
+	return stop(options, grace)
+}
+
+func stop(options Options, grace time.Duration) error {
 	pid := readPID(options.PIDFile)
-	if pid <= 0 || !isWorkerProcessPID(pid) {
+	if pid <= 0 || !workerProcessPID(pid) {
 		_ = os.Remove(options.PIDFile)
 		return nil
 	}
@@ -191,8 +200,26 @@ func Stop(options Options) error {
 	if options.APIConfig != "" {
 		timeout = 11 * time.Minute
 	}
+	if grace > 0 {
+		timeout = grace
+	}
 	if !waitProcessStop(pid, timeout) {
-		return fmt.Errorf("Worker 未在限定时间内退出: %d", pid)
+		if grace <= 0 {
+			return fmt.Errorf("Worker 未在限定时间内退出: %d", pid)
+		}
+		if err := killProcess(pid); err != nil && !waitProcessStop(pid, 100*time.Millisecond) {
+			return fmt.Errorf("Worker 无法强制结束: %w", err)
+		}
+		if !waitProcessStop(pid, 2*time.Second) {
+			return fmt.Errorf("Worker 未在限定时间内退出: %d", pid)
+		}
+		if options.LogFile != "" {
+			_ = logfile.AppendEntry(options.LogFile, logfile.Entry{
+				Level: "WARN", Component: "worker", Event: "worker.stop", Result: "forced",
+				ErrorCode: "worker.stop_forced",
+				Message:   fmt.Sprintf("Worker 未在 %s 内优雅退出，已强制结束 (PID %d)", timeout, pid),
+			})
+		}
 	}
 	return nil
 }

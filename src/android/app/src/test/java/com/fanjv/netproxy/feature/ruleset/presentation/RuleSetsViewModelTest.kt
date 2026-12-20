@@ -115,4 +115,19 @@ class RuleSetsViewModelTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun missingRuleSetEndpointPromptsForModuleUpdate() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val client = ModuleApiClient(TestApiTransport { failure("api.not_found", 404) })
+            val viewModel = RuleSetsViewModel(RuleSetRepository(client), scope)
+            viewModel.refresh()
+            scope.coroutineContext.job.children.toList().joinAll()
+            assertEquals(UiText.Resource(R.string.rulesets_backend_outdated), viewModel.state.value.loadError)
+            assertEquals(UiText.Empty, viewModel.state.value.notice)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -376,6 +376,67 @@ class PolicyViewModelTest {
         }
     }
 
+    @Test fun nodeDelayOnlyMarksRequestedMemberAndUpdatesItsDelay() = runBlocking {
+        val timestamp = Instant.now().epochSecond
+        var live = snapshot(delay = 0, delayTime = 0, directDelay = 50)
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val calls = CopyOnWriteArrayList<ApiTestRequest>()
+        val requested = CompletableDeferred<Unit>()
+        val acknowledge = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/delay" -> {
+                    calls += request
+                    requested.complete(Unit)
+                    acknowledge.await()
+                    apiSuccess("{}", "policy.delay_requested")
+                }
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val vm = PolicyViewModel(PolicyRepository(ModuleApiClient(transport, scope)), scope)
+        fun PolicyState.workItems() = snapshot!!.groups.first().items
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+            vm.delayNode("Work / 组", "missing")
+            withTimeout(5_000) {
+                vm.delayNode("Work / 组", "Example/日本")
+                requested.await()
+            }
+            val request = calls.single()
+            assertEquals("1234", request.text("core_started_at_millis"))
+            assertEquals("Work / 组", request.text("group_tag"))
+            assertEquals("Example/日本", request.text("member_tag"))
+            val pending = vm.state.value
+            assertEquals(listOf("direct", "Example/日本"), pending.workItems().map { it.tag })
+            assertTrue(pending.isPending("Work / 组", pending.workItems()[1]))
+            assertFalse(pending.isPending("Work / 组", pending.workItems()[0]))
+            assertFalse(pending.isTesting("Work / 组"))
+            assertTrue(pending.hasActiveManualTest)
+            acknowledge.complete(Unit)
+            withTimeout(5_000) { vm.state.first { !it.operating } }
+            assertTrue(vm.state.value.isPending("Work / 组", vm.state.value.workItems()[1]))
+
+            live = snapshot(delay = 33, delayTime = timestamp + 5, directDelay = 50)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val updated = withTimeout(5_000) {
+                vm.state.first { it.workItems()[1].delay == 33 && it.manualTests.isEmpty() }
+            }
+            assertEquals(0, updated.workItems()[0].delay)
+            assertFalse(updated.hasActiveManualTest)
+        } finally {
+            acknowledge.complete(Unit)
+            scope.cancel()
+        }
+    }
+
     @Test fun unchangedFailedMembersFinishIndicatorWithoutTimeoutNotice() = runBlocking {
         val timestamp = Instant.now().epochSecond
         var live = snapshot(delay = 0, delayTime = 0)

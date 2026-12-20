@@ -1,7 +1,9 @@
 package service
 
 import (
+	"encoding/binary"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,31 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 )
+
+func urlTestOutbound(t *testing.T, r *http.Request) string {
+	t.Helper()
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) < 5 {
+		t.Fatalf("invalid grpc-web frame: %d bytes", len(body))
+	}
+	size := int(binary.BigEndian.Uint32(body[1:5]))
+	if size != len(body)-5 {
+		t.Fatalf("invalid grpc-web payload size: %d != %d", size, len(body)-5)
+	}
+	payload := body[5:]
+	field, kind, n := protowire.ConsumeTag(payload)
+	if n < 0 || field != 1 || kind != protowire.BytesType {
+		t.Fatalf("unexpected URLTest payload: %x", payload)
+	}
+	value, n := protowire.ConsumeString(payload[n:])
+	if n < 0 {
+		t.Fatalf("invalid URLTest outbound: %x", payload)
+	}
+	return value
+}
 
 func TestResolveConfiguredPolicyGroupsUsesProvidedContent(t *testing.T) {
 	options := Options{SingBoxConfig: filepath.Join(t.TempDir(), "missing.json")}
@@ -117,5 +144,64 @@ func TestPolicyOperationsDoNotReplayUnconfirmedWrites(t *testing.T) {
 	var operation *Error
 	if !errors.As(err, &operation) || operation.Code != "policy.outcome_unknown" || strings.Contains(err.Error(), "private fixture") || selects.Load() != 1 {
 		t.Fatalf("unconfirmed selection was retried, leaked, or reported as confirmed: %v, calls %d", err, selects.Load())
+	}
+}
+
+func TestPolicyMemberDelayTargetsRequestedOutbound(t *testing.T) {
+	const identity = 1700000000123
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte(`{"state":"ready","pid":123,"core_started_at_millis":1700000000123}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withServiceProcess(t, 123)
+	var delays atomic.Int32
+	var requested atomic.Value
+	appendField := func(data []byte, field protowire.Number, value string) []byte {
+		return protowire.AppendString(protowire.AppendTag(data, field, protowire.BytesType), value)
+	}
+	member := appendField(nil, 1, "Example/node")
+	group := appendField(nil, 1, "Custom")
+	group = appendField(group, 2, "selector")
+	group = protowire.AppendVarint(protowire.AppendTag(group, 3, protowire.VarintType), 1)
+	group = appendField(group, 4, "direct")
+	group = protowire.AppendBytes(protowire.AppendTag(group, 6, protowire.BytesType), member)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload []byte
+		switch r.URL.Path {
+		case "/daemon.StartedService/GetStartedAt":
+			payload = protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), identity)
+		case "/daemon.StartedService/SubscribeGroups":
+			payload = protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), group)
+		case "/daemon.StartedService/URLTest":
+			requested.Store(urlTestOutbound(t, r))
+			delays.Add(1)
+		default:
+			t.Errorf("unexpected RPC %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		writeServiceAPIFrame(t, w, payload)
+	}))
+	defer server.Close()
+	options := Options{StateFile: path, ServiceAddress: server.URL, RequestTimeout: time.Second}
+	target := PolicyTarget{GroupTag: "Custom", CoreStartedAtMillis: identity}
+	if err := RequestPolicyDelay(t.Context(), options, target); err != nil || delays.Load() != 1 {
+		t.Fatalf("expected one accepted group delay request, got %d: %v", delays.Load(), err)
+	}
+	if requested.Load() != "Custom" {
+		t.Fatalf("group delay targeted %v", requested.Load())
+	}
+
+	target.MemberTag = "missing"
+	var operation *Error
+	if err := RequestPolicyDelay(t.Context(), options, target); !errors.As(err, &operation) || operation.Code != "policy.member_not_found" || delays.Load() != 1 {
+		t.Fatalf("invalid member reached URLTest: %v, calls %d", err, delays.Load())
+	}
+	target.MemberTag = "Example/node"
+	if err := RequestPolicyDelay(t.Context(), options, target); err != nil || delays.Load() != 2 {
+		t.Fatalf("expected one accepted member delay request, got %d: %v", delays.Load(), err)
+	}
+	if requested.Load() != "Example/node" {
+		t.Fatalf("member delay targeted %v", requested.Load())
 	}
 }

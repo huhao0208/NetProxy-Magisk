@@ -24,6 +24,7 @@ type PolicySnapshot struct {
 type PolicyTarget struct {
 	CoreStartedAtMillis int64  `json:"core_started_at_millis"`
 	GroupTag            string `json:"group_tag"`
+	MemberTag           string `json:"member_tag,omitempty"`
 }
 
 func ReadPolicyGroups(ctx context.Context, options Options) (PolicySnapshot, error) {
@@ -264,8 +265,16 @@ func operatePolicyGroup(ctx context.Context, options Options, target PolicyTarge
 		if index < 0 {
 			return PolicySnapshot{}, policyError("group_not_found", "核心中没有这个策略组")
 		}
+		group := current.Groups[index]
 		if member == "" {
-			if err := client.URLTest(ctx, target.GroupTag); err != nil {
+			outbound := target.GroupTag
+			if target.MemberTag != "" {
+				if !slices.ContainsFunc(group.Items, func(item serviceapi.GroupItem) bool { return item.Tag == target.MemberTag }) {
+					return PolicySnapshot{}, policyError("member_not_found", "策略组中没有这个成员")
+				}
+				outbound = target.MemberTag
+			}
+			if err := client.URLTest(ctx, outbound); err != nil {
 				return PolicySnapshot{}, policyError("outcome_unknown", "无法确认测速请求是否已接受，请刷新后核对")
 			}
 			if err := confirmPolicyCore(ctx, options, state, client); err != nil {
@@ -273,7 +282,6 @@ func operatePolicyGroup(ctx context.Context, options Options, target PolicyTarge
 			}
 			return PolicySnapshot{}, nil
 		}
-		group := current.Groups[index]
 		if !group.Selectable {
 			return PolicySnapshot{}, policyError("not_selectable", "该策略组不支持手动选择")
 		}

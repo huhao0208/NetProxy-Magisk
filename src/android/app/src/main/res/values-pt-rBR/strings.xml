@@ -141,6 +141,7 @@
     <string name="latency_failed">Falha no teste</string>
     <string name="latency_timeout">Tempo esgotado</string>
     <string name="node_test_current_group">Testar latência do grupo</string>
+    <string name="node_test_single">Testar latência do nó</string>
     <string name="node_display_settings">Configurações de exibição</string>
     <string name="node_empty">Nenhum nó disponível</string>
     <string name="node_layout_picker">Layout dos nós</string>
@@ -878,6 +879,7 @@
     <string name="rulesets_updated">Conjunto de regras atualizado</string>
     <string name="rulesets_updated_all">Todos os conjuntos de regras foram atualizados</string>
     <string name="rulesets_unavailable">Inicie o serviço e verifique a configuração do Clash API</string>
+    <string name="rulesets_backend_outdated">O backend do módulo está desatualizado. Instale o módulo mais recente e reinicie o serviço.</string>
     <string name="rulesets_not_found">Conjunto de regras remoto não encontrado</string>
     <string name="rulesets_item_meta">%1$s · %2$d regras · %3$s</string>
 </resources>

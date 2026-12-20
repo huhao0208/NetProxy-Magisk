@@ -501,6 +501,7 @@ test_hot_update() (
     assert_value "$LIVE/module.prop" version=package
     grep -Fq '后台热更新已完成' "$LIVE/logs/service.log"
     grep -q '^__internal worker start' "$CALL_LOG"
+    grep -Fq "__internal worker stop --module-dir $LIVE --wait 12s" "$CALL_LOG"
     grep -Fxq 'api init' "$CALL_LOG"
     [ "$(grep -Fxc "__internal google-firewall --module-dir $LIVE" "$CALL_LOG")" -eq 1 ]
     [ "$(tail -n 1 "$CALL_LOG")" = "__internal google-firewall --module-dir $LIVE" ]

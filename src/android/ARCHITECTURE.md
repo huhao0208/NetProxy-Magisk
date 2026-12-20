@@ -54,7 +54,8 @@ feature/<name>/
 
 ## 状态所有权
 
-- 代理页通过 `/policy-groups?source=config` 读取持久成员，通过运行态快照与 `groups` 事件确认当前核心信息。运行帧只提供状态，`config_revision` 变化时重读配置；停服帧已含对应修订的持久成员，可以直接复用。手动刷新、写后核对与运行转停服确认独立保留。仅在非实时快照明确返回 `can_select_offline=true` 时，允许查看和修改 Selector 默认选择；过渡态、校准中及缺少该字段时只读。测速必须有实时核心。策略组编辑使用同一份原生 `config.json`。
+- 代理页通过 `/policy-groups?source=config` 读取持久成员，通过运行态快照与 `groups` 事件确认当前核心信息。运行帧只提供状态，`config_revision` 变化时重读配置；停服帧已含对应修订的持久成员，可以直接复用。手动刷新、写后核对与运行转停服确认独立保留。仅在非实时快照明确返回 `can_select_offline=true` 时，允许查看和修改 Selector 默认选择；过渡态、校准中及缺少该字段时只读。测速必须有实时核心，节点卡片支持只测单个成员且只标记目标成员为进行中。策略组编辑使用同一份原生 `config.json`。
+- 规则更新页将 `api.not_found` 明确提示为模块后台过旧，引导刷入最新模块包并重启服务；该错误通常来自 APK 已更新但运行中的 Worker 仍是旧版本。
 - 资源页管理本地节点、文件导入和 URL 订阅，不保存代理选择。仪表盘只提供代理页入口，不再推断单一活动节点。
 
 - `feature/inbound` 管理入站后端、独立 `root_policy` 三态和原生 eBPF/TUN 表单，复用 `ConfigRepository` 的 HTTP 内容提交与分区 revision。唯一事实源为 `config/inbound/inbound.json`，表单更新只替换所拥有的原生字段并保留其余字段；冲突必须重新加载。Root 选择即时提交自己的分区，复用后端标量保存流程并先提交已确认原生草稿；不在应用列表创建 Root 条目，也不扩展应用名单格式。完整 JSON 编辑位于入站页右上角菜单。

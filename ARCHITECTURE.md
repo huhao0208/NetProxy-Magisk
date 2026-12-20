@@ -97,7 +97,7 @@ data/catalog/
 ## 选择状态
 
 - 策略组定义只存放在 sing-box 原生 `config.json`；实际选择由核心与原生缓存持有。
-- 原生 `/policy-groups` 接口以核心为运行态事实源，写入须校验快照的核心实例标识。选择只调用一次核心写入并回读，不保存到 `module.json`，也不在结果未知时重试；测速响应只确认请求已被接受。停止态配置默认值不能当作运行时选中。非实时快照须明确返回 `can_select_offline=true` 才开放停服选择，写入时在锁内再次核对。
+- 原生 `/policy-groups` 接口以核心为运行态事实源，写入须校验快照的核心实例标识。选择只调用一次核心写入并回读，不保存到 `module.json`，也不在结果未知时重试；测速响应只确认请求已被接受，可选 `member_tag` 只测该组成员。停止态配置默认值不能当作运行时选中。非实时快照须明确返回 `can_select_offline=true` 才开放停服选择，写入时在锁内再次核对。
 - 默认 Proxy 无代理节点时使用 block，不能静默直连。自动测速组仅由原生配置定义。
 - Selector 的停服显示和选择使用主配置 `default`；离线选择只清理目标组冲突的 sing-box 缓存项。运行时选择经核心实例回读确认后，原子更新目标组 `default`，不重载。API 显式用实例标识 `0` 表达停服意图，不将失败的运行时操作当作离线写入。Provider 仍存在时，订阅可移除已消失的默认成员，不改写用户配置；显式成员和 Provider 删除保护继续有效。
 
@@ -219,7 +219,7 @@ Go 生命周期控制器只将 `runtime/config.json` 传给核心。该只读文
 
 保留全数据缺少当前 `config/module.json` 或 `config/inbound/inbound.json` 时明确失败；旧格式用户只能选择仅保留节点或全新安装，不检查版本、不读取或转换旧格式。快照锁固定顺序为生命周期、inbound、module、sing-box 主配置，再按既有统计和 Catalog 锁执行；目录切换保留 `config/inbound/inbound.json.lock`、`config/module.json.lock`、主配置与 Catalog 锁 inode。
 
-安装快照与目录切换使用 Go 的生命周期、配置文件和 Catalog OS 锁，分组锁先于根锁；任一锁忙立即中止。Android mksh 调用外部 `flock` 时必须显式传递锁描述符（如 `9>&9`），否则会因 `Bad file descriptor` 回退。目录切换必须保留锁文件 inode，否则等待中的 Go 命令会与新命令使用两套锁。前台准备不停止服务，后台停服或切换失败尝试恢复提交前的 Worker 与服务；原先停止的服务不得自动开启。
+安装快照与目录切换使用 Go 的生命周期、配置文件和 Catalog OS 锁，分组锁先于根锁；任一锁忙立即中止。Android mksh 调用外部 `flock` 时必须显式传递锁描述符（如 `9>&9`），否则会因 `Bad file descriptor` 回退。目录切换必须保留锁文件 inode，否则等待中的 Go 命令会与新命令使用两套锁。前台准备不停止服务，后台停服时使用暂存的新 `netproxyctl` 限时停止旧 Worker，超时强制结束，避免旧 Worker 排空阻塞目录切换而留下旧后台；后台停服或切换失败尝试恢复提交前的 Worker 与服务，原先停止的服务不得自动开启。
 
 ## 管理接口
 

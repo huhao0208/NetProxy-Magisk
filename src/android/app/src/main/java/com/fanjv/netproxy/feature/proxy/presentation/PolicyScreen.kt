@@ -328,9 +328,11 @@ internal fun PolicyScreen(
                                     measuring = state.isPending(group.tag, member),
                                     selected = selectedTag == member.tag,
                                     enabled = state.canSelect(group, member) || selectedTag == member.tag,
+                                    canTest = canTest && member.runtimeAvailable,
                                     layout = layout,
                                     motion = testMotion,
                                     onClick = { viewModel.select(group.tag, member.tag) },
+                                    onTest = { viewModel.delayNode(group.tag, member.tag) },
                                 )
                             }
                         }

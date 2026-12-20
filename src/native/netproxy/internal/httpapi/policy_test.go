@@ -52,7 +52,7 @@ func TestPolicyRoutesWhileCoreStopped(t *testing.T) {
 		{http.MethodPost, "/select", `{"group_tag":"Work","member_tag":"missing","core_started_at_millis":0}`, http.StatusNotFound, "policy.member_not_found"},
 		{http.MethodPost, "/select", `{"group_tag":"Work","member_tag":"direct","core_started_at_millis":1}`, http.StatusConflict, "policy.core_changed"},
 		{http.MethodPost, "/delay", `{"group_tag":"Work","core_started_at_millis":1}`, http.StatusConflict, "policy.core_changed"},
-		{http.MethodPost, "/delay", `{"group_tag":"Work","core_started_at_millis":1,"member_tag":"direct"}`, http.StatusBadRequest, "usage.invalid"},
+		{http.MethodPost, "/delay", `{"group_tag":"Work","core_started_at_millis":1,"member_tag":"direct"}`, http.StatusConflict, "policy.core_changed"},
 	} {
 		recorder, result := resourceRequest(t, server, test.method, route+test.suffix, test.body)
 		if recorder.Code != test.status || result.Code != test.code {

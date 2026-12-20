@@ -12,4 +12,5 @@ func detachCommand(command *exec.Cmd)                     {}
 func isWorkerProcessPID(pid int) bool                     { return false }
 func isProcessRunning(binary string) bool                 { return false }
 func terminateProcess(pid int) error                      { return errors.New("Windows 不支持 Worker 进程信号") }
+func killProcess(pid int) error                           { return errors.New("Windows 不支持 Worker 进程信号") }
 func waitProcessStop(pid int, timeout time.Duration) bool { return true }

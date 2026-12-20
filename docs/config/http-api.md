@@ -116,7 +116,7 @@ HTTP 保存必须提供读取时的 revision。发生 `config.conflict` 时重�
 | `GET /policy-groups` | 读取原生 sing-box 策略组快照 |
 | `GET /policy-groups?source=config` | 只从本地 sing-box 配置与 Catalog 读取组和成员；不访问核心控制接口，不返回实时选中状态 |
 | `POST /policy-groups/select` | 运行时切换 Selector 并回读，停服时设置默认成员 |
-| `POST /policy-groups/delay` | 请求核心异步对指定策略组测速 |
+| `POST /policy-groups/delay` | 请求核心异步对指定策略组测速；可选 `member_tag` 只测该成员 |
 | `GET/PUT /mode` | 查询或保存内核原生模式；正文为 `{"mode":"Rule"}` 等 |
 | `GET/POST /subscriptions` | 本地与订阅分组列表，或添加 URL 订阅 |
 | `GET/PUT/DELETE /subscriptions/{id}` | 查询分组详情，或编辑、删除 URL 订阅；`?private=true` 仅读取 URL 订阅私有设置 |

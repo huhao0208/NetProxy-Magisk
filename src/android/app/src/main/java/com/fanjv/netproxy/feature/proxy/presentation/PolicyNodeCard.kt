@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -112,9 +113,11 @@ internal fun PolicyNodeCard(
     measuring: Boolean,
     selected: Boolean,
     enabled: Boolean,
+    canTest: Boolean,
     layout: NodeLayout,
     motion: TestMotion? = null,
     onClick: () -> Unit,
+    onTest: () -> Unit,
 ) {
     val p = appColors()
     val shape = RoundedCornerShape(17.dp)
@@ -197,9 +200,18 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (measuring) TestingDot(pulse, size = 4.dp)
                         if (latencyText != null) {
-                            LatencyText(latencyText, tint, pop, fontSize = 9.sp)
+                            LatencyAction(
+                                latencyText = latencyText,
+                                tint = tint,
+                                pop = pop,
+                                measuring = measuring,
+                                pulse = pulse,
+                                enabled = canTest,
+                                onClick = onTest,
+                                fontSize = 9.sp,
+                                dotSize = 4.dp,
+                            )
                         }
                     }
                 }
@@ -236,13 +248,15 @@ internal fun PolicyNodeCard(
                     }
                     if (latencyText != null) {
                         Spacer(Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (measuring) TestingDot(pulse)
-                            LatencyText(latencyText, tint, pop)
-                        }
+                        LatencyAction(
+                            latencyText = latencyText,
+                            tint = tint,
+                            pop = pop,
+                            measuring = measuring,
+                            pulse = pulse,
+                            enabled = canTest,
+                            onClick = onTest,
+                        )
                     }
                 }
                 if (selected) {
@@ -282,20 +296,18 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (measuring) TestingDot(pulse)
                         if (latencyText != null) {
-                            if (latencyText == "—") {
-                                LatencyText(latencyText, tint, pop, fontSize = 11.sp)
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(tint.copy(alpha = 0.12f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                ) {
-                                    LatencyText(latencyText, tint, pop, fontSize = 11.sp)
-                                }
-                            }
+                            LatencyAction(
+                                latencyText = latencyText,
+                                tint = tint,
+                                pop = pop,
+                                measuring = measuring,
+                                pulse = pulse,
+                                enabled = canTest,
+                                onClick = onTest,
+                                fontSize = 11.sp,
+                                pill = latencyText != "—",
+                            )
                         }
                     }
                 }
@@ -336,9 +348,16 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (measuring) TestingDot(pulse)
                         if (latencyText != null) {
-                            LatencyText(latencyText, tint, pop)
+                            LatencyAction(
+                                latencyText = latencyText,
+                                tint = tint,
+                                pop = pop,
+                                measuring = measuring,
+                                pulse = pulse,
+                                enabled = canTest,
+                                onClick = onTest,
+                            )
                         }
                     }
                 }
@@ -360,6 +379,45 @@ private fun TestingDot(pulse: State<Float>?, size: Dp = 5.dp) {
             .clip(CircleShape)
             .background(p.accent),
     )
+}
+
+@Composable
+private fun LatencyAction(
+    latencyText: String?,
+    tint: Color,
+    pop: Animatable<Float, AnimationVector1D>,
+    measuring: Boolean,
+    pulse: State<Float>?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    fontSize: TextUnit = 10.sp,
+    dotSize: Dp = 5.dp,
+    pill: Boolean = false,
+) {
+    val p = appColors()
+    val active = enabled && !measuring
+    val clickModifier = if (active) Modifier.clickable(onClick = onClick) else Modifier
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (pill) tint.copy(alpha = 0.12f) else Color.Transparent)
+            .then(clickModifier)
+            .padding(horizontal = if (pill) 8.dp else 3.dp, vertical = if (pill) 3.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (measuring) {
+            TestingDot(pulse, size = dotSize)
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Bolt,
+                contentDescription = stringResource(R.string.node_test_single),
+                modifier = Modifier.size(if (fontSize < 10.sp) 10.dp else 12.dp),
+                tint = p.muted,
+            )
+        }
+        if (latencyText != null) LatencyText(latencyText, tint, pop, fontSize)
+    }
 }
 
 @Composable

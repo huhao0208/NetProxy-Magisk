@@ -241,7 +241,10 @@ stop_proxy_if_running() {
   fi
   # Worker 可能独立运行；即使核心已停止，也必须确认调度进程已退出。
   SERVICE_STOPPED=true
-  "$LIVE_DIR/bin/netproxyctl" __internal worker stop --module-dir "$LIVE_DIR" >/dev/null 2>&1 \
+  local ctl="$LIVE_DIR/bin/netproxyctl"
+  [ ! -x "$MODPATH/bin/netproxyctl" ] || ctl="$MODPATH/bin/netproxyctl"
+  # 使用暂存的新二进制限时停止旧 Worker，避免旧 Worker 卡在 HTTP 排空时中止热更新。
+  "$ctl" __internal worker stop --module-dir "$LIVE_DIR" --wait 12s >/dev/null 2>&1 \
     && "$LIVE_DIR/netproxyctl" service stop >/dev/null 2>&1
 }
 

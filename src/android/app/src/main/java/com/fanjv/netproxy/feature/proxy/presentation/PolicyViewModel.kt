@@ -66,7 +66,7 @@ internal data class PolicyState(
     val hasActiveManualTest: Boolean get() = manualTests.values.any { !it.timedOut && !it.finished }
 
     fun isTesting(groupTag: String): Boolean =
-        manualTests[groupTag]?.let { !it.timedOut && !it.finished } == true
+        manualTests[groupTag]?.let { it.testMember == null && !it.timedOut && !it.finished } == true
 
     fun isPending(groupTag: String, member: PolicyMember): Boolean =
         manualTests[groupTag]?.let { !it.timedOut && !it.finished && member.tag in it.previous && !it.hasResult(member) } == true
@@ -81,6 +81,7 @@ internal data class ManualPolicyTest(
     val timedOut: Boolean = false,
     val finished: Boolean = false,
     val id: Long = 0,
+    val testMember: String? = null,
 ) {
     fun hasResult(member: PolicyMember): Boolean {
         val old = previous[member.tag] ?: return false
@@ -257,6 +258,11 @@ internal class PolicyViewModel(
         null
     }
 
+    fun delayNode(group: String, member: String) = operate(group, testDelay = true, testMember = member) { identity ->
+        repository.delay(identity, group, member)
+        null
+    }
+
     fun deleteGroup(tag: String, type: String) {
         val current = mutable.value
         if (type !in policyGroupTypes ||
@@ -289,19 +295,38 @@ internal class PolicyViewModel(
         }
     }
 
-    private fun operate(group: String, testDelay: Boolean = false, action: suspend (Long) -> PolicySnapshot?) {
+    private fun operate(
+        group: String,
+        testDelay: Boolean = false,
+        testMember: String? = null,
+        action: suspend (Long) -> PolicySnapshot?,
+    ) {
         val current = mutable.value
         val snapshot = current.snapshot ?: return
+        val targetGroup = snapshot.groups.firstOrNull { it.tag == group }
+        val testable = if (testMember == null) {
+            targetGroup?.items?.any { it.runtimeAvailable } == true
+        } else {
+            targetGroup?.items?.firstOrNull { it.tag == testMember }?.runtimeAvailable == true
+        }
         if (!visible || current.operating || (!current.live && (testDelay || !current.stopped)) ||
             (testDelay && current.hasActiveManualTest) ||
-            (testDelay && snapshot.groups.none { it.tag == group && it.items.any { member -> member.runtimeAvailable } })
+            (testDelay && !testable)
         ) return
+        val runtimeItems = current.data.runtime?.groups?.firstOrNull { it.tag == group }?.items.orEmpty()
+        val previous = if (testMember == null) {
+            runtimeItems.associateBy { it.tag }
+        } else {
+            runtimeItems.firstOrNull { it.tag == testMember }?.let { mapOf(it.tag to it) }.orEmpty()
+        }
+        if (testDelay && previous.isEmpty()) return
         val generation = visibilityGeneration
         val test = if (testDelay) ManualPolicyTest(
             snapshot.coreIdentity,
             Instant.now().epochSecond,
-            current.data.runtime?.groups?.firstOrNull { it.tag == group }?.items.orEmpty().associateBy { it.tag },
+            previous,
             id = ++manualTestId,
+            testMember = testMember,
         ) else null
         read?.cancel()
         runtimeRead?.cancel()

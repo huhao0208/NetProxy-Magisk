@@ -193,10 +193,11 @@ internal class PolicyRepository(
                 put("member_tag", member)
             }).data)
 
-    suspend fun delay(identity: Long, group: String) {
+    suspend fun delay(identity: Long, group: String, member: String? = null) {
         client.post("/policy-groups/delay", buildJsonObject {
             put("core_started_at_millis", identity)
             put("group_tag", group)
+            if (member != null) put("member_tag", member)
         })
     }
 }

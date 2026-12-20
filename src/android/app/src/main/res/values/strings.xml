@@ -141,6 +141,7 @@
     <string name="latency_failed">Test failed</string>
     <string name="latency_timeout">Timeout</string>
     <string name="node_test_current_group">Test group latency</string>
+    <string name="node_test_single">Test node latency</string>
     <string name="node_display_settings">Display settings</string>
     <string name="node_empty">No nodes available</string>
     <string name="node_layout_picker">Node layout</string>
@@ -880,6 +881,7 @@
     <string name="rulesets_updated">Rule set updated</string>
     <string name="rulesets_updated_all">All rule sets updated</string>
     <string name="rulesets_unavailable">Start the service and check the Clash API configuration</string>
+    <string name="rulesets_backend_outdated">The module backend is outdated. Flash the latest module zip and restart the service.</string>
     <string name="rulesets_not_found">Remote rule set not found</string>
     <string name="rulesets_item_meta">%1$s · %2$d rules · %3$s</string>
 </resources>

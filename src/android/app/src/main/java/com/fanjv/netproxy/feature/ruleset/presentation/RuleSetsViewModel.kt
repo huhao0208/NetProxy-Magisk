@@ -135,6 +135,7 @@ internal class RuleSetsViewModel(
             "ruleset.unavailable" -> UiText.Resource(R.string.rulesets_unavailable)
             "ruleset.not_found" -> UiText.Resource(R.string.rulesets_not_found)
             "ruleset.update_failed" -> UiText.Resource(R.string.rulesets_update_failed)
+            "api.not_found" -> UiText.Resource(R.string.rulesets_backend_outdated)
             else -> toUiText()
         }
 }
