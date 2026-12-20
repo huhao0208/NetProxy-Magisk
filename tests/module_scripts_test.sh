@@ -41,6 +41,32 @@ check_action_bridge() {
 }
 
 #######################################
+# 确认操作失败时保留简要结论并展示实际错误
+#######################################
+check_action_failure_output() {
+  temp_dir="$(mktemp -d)"
+  cp "$MODULE_DIR/action.sh" "$temp_dir/action.sh"
+  cat > "$temp_dir/netproxyctl" <<'SH'
+#!/bin/sh
+printf '%s\n' '{"schema":1,"ok":false,"code":"service.core_exit","message":"测试失败详情"}'
+exit 1
+SH
+  chmod +x "$temp_dir/netproxyctl"
+  if PATH="$temp_dir" /bin/sh "$temp_dir/action.sh" > "$temp_dir/output" 2>&1; then
+    rm -rf "$temp_dir"
+    printf '%s\n' '缺少 netproxyctl 失败时应返回非零状态' >&2
+    return 1
+  fi
+  if ! grep -Fq 'NetProxy 服务切换失败' "$temp_dir/output" \
+    || ! grep -Fq '测试失败详情' "$temp_dir/output"; then
+    rm -rf "$temp_dir"
+    printf '%s\n' 'action.sh 未展示失败原因' >&2
+    return 1
+  fi
+  rm -rf "$temp_dir"
+}
+
+#######################################
 # 确认运行时 Shell 保持在根目录桥接层
 #######################################
 check_runtime_scripts() {
@@ -144,6 +170,7 @@ check_install_order() {
 check_shell_syntax
 check_service_bridge
 check_action_bridge
+check_action_failure_output
 check_runtime_scripts
 check_mksh_compatible_helpers
 check_removed_legacy_ebpf_assets

@@ -297,6 +297,33 @@ JSON
   [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
 )
 
+# 参数: 无。
+# 返回: 0=旧默认远程规则已迁移且自定义规则保持不变，非零=回归失败。
+test_core_rule_set_migration() (
+  reset_modules
+  cat > "$LIVE/config/singbox/config.json" <<'JSON'
+{
+  "route": {
+    "rule_set": [
+      { "type": "local", "tag": "custom-local", "path": "./rules/local/custom.json" },
+      { "type": "remote", "tag": "custom-remote", "path": "./rules/custom/custom.srs" },
+      { "type": "remote", "tag": "Ads_AWAvenue", "path" : "./rules/remote/Ads_AWAvenue.json" },
+      { "type": "remote", "tag": ["geosite/google"], "path":"./rules/remote/{tag}.srs" }
+    ]
+  }
+}
+JSON
+  INSTALL_MODE=preserve
+  copy_user_data_locked
+  grep -Fq '"initial_path": "./rules/remote/Ads_AWAvenue.json"' "$STAGE/config/singbox/config.json"
+  grep -Fq '"initial_path": "./rules/remote/{tag}.srs"' "$STAGE/config/singbox/config.json"
+  ! grep -Fq '"path": "./rules/remote/Ads_AWAvenue.json"' "$STAGE/config/singbox/config.json"
+  ! grep -Fq '"path": "./rules/remote/{tag}.srs"' "$STAGE/config/singbox/config.json"
+  grep -Fq '"path": "./rules/local/custom.json"' "$STAGE/config/singbox/config.json"
+  grep -Fq '"path": "./rules/custom/custom.srs"' "$STAGE/config/singbox/config.json"
+  [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
+)
+
 test_snapshot_rename_failure() (
   reset_modules
   mv() {
@@ -790,6 +817,7 @@ test_key_events
 test_key_output_descriptor
 test_snapshot_modes
 test_core_battery_migration
+test_core_rule_set_migration
 test_snapshot_failure
 test_snapshot_rename_failure
 test_missing_current_data

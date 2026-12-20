@@ -547,12 +547,14 @@ finish_install() {
   return "$result"
 }
 
-# 升级时将旧默认的 info 日志、find_process 与高频 Auto 测速迁移为省电默认；用户已自定义的项保持原样。
+# 升级时迁移旧默认远程规则路径、日志、进程查询与高频 Auto 测速；用户已自定义的项保持原样。
 migrate_core_defaults() {
   local config="$MODPATH/config/singbox/config.json" temp
   [ -f "$config" ] || return 0
   temp="$config.battery.$$"
   sed \
+    -e 's|"path"[[:space:]]*:[[:space:]]*"\./rules/remote/Ads_AWAvenue\.json"|"initial_path": "./rules/remote/Ads_AWAvenue.json"|' \
+    -e 's|"path"[[:space:]]*:[[:space:]]*"\./rules/remote/{tag}\.srs"|"initial_path": "./rules/remote/{tag}.srs"|' \
     -e 's/"level"[[:space:]]*:[[:space:]]*"info"/"level": "warn"/' \
     -e 's/"find_process"[[:space:]]*:[[:space:]]*true/"find_process": false/' \
     -e 's/{[[:space:]]*"type":[[:space:]]*"urltest",[[:space:]]*"tag":[[:space:]]*"Auto",[[:space:]]*"outbounds":[[:space:]]*\["block"\],[[:space:]]*"use_all_providers":[[:space:]]*true[[:space:]]*}/{ "type": "urltest", "tag": "Auto", "outbounds": ["block"], "use_all_providers": true, "interval": "30m", "tolerance": 50, "idle_timeout": "30m" }/' \

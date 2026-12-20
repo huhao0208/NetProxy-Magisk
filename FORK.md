@@ -9,6 +9,8 @@
 - 删除 `internal/telemetry` 包及 Worker 中的统计协程、`RecordActivity`/`RecordStart` 调用和 Android ID 查询。
 - 删除 CI/构建脚本中的 PostHog Project Token、Ingestion Host 注入与相关校验，并移除文档站中的第三方 PostHog 嵌入仪表盘；模块与文档均不再连接任何第三方分析服务。
 - 保留数据覆盖升级（`customize.sh` `preserve`）时自动清理历史残留的 `config/telemetry` 目录，同时保留诊断包对 `config/telemetry/state.json` 的排除保护；模块卸载时同步清理 `/dev/netproxy` 运行态目录。
+- 保留数据升级时自动把旧版默认远程规则的两处 `path` 迁移为 `initial_path`（仅匹配 `./rules/remote/Ads_AWAvenue.json` 与 `./rules/remote/{tag}.srs`），避免替换内置规则后旧缓存哈希失效而联网下载；无可用节点时下载走 `Proxy -> block` 会导致 `operation not permitted` 启动失败。
+- 模块管理器操作按钮失败时保留简要结论并展示 `netproxyctl` 的脱敏错误输出，便于直接定位配置或核心启动失败。
 - 新增打包测试与热升级测试守卫，防止 PostHog 依赖、遥测包或旧遥测目录残留回归。
 
 ### 2. 性能优化与 Root 安卓运行期减负

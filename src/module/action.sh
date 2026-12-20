@@ -25,10 +25,10 @@ printf '%s\n' '==================================='
 
 # 服务状态与生命周期由 netproxyctl/Go 统一处理，Shell 不读取进程或 JSON 推断状态。
 if command -v su > /dev/null 2>&1; then
-  su -c "\"$NETPROXY_CTL\" service toggle" > /dev/null
+  operation_output="$(su -c "\"$NETPROXY_CTL\" service toggle")"
   status=$?
 else
-  "$NETPROXY_CTL" service toggle > /dev/null
+  operation_output="$("$NETPROXY_CTL" service toggle)"
   status=$?
 fi
 
@@ -36,6 +36,7 @@ if [ "$status" -eq 0 ]; then
   printf '%s\n' ' 操作结果: NetProxy 服务状态已切换'
 else
   printf '%s\n' ' 操作结果: NetProxy 服务切换失败'
+  [ -z "$operation_output" ] || printf '%s\n' "$operation_output"
 fi
 printf '%s\n' '==================================='
 exit "$status"

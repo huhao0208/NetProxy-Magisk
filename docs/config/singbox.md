@@ -77,6 +77,7 @@ Wi-Fi 策略只临时使用 `Direct` 或保存的默认模式，不写回主配�
 - 核心日志输出到 `stderr`，由模块统一保存；缓存、Dashboard 与规则文件使用模块目录。
 - 默认日志级别为 `warn`，避免每个连接产生多条 `info` 日志持续写盘；排查问题时可在管理器改回 `info` 或 `debug`。`find_process` 默认关闭，但存在 `process_name`、`process_path`、`process_path_regex` 或 `package_name` 规则时 sing-box 会自动启用进程查询；Android 分应用分流仍由 eBPF/TUN 按 UID 执行。
 - 保留数据升级时，旧版默认的 `log.level: info` 与 `find_process: true` 会分别迁移为 `warn` 与 `false`；已经改为 `debug`/`trace` 或显式关闭 `find_process` 的配置保持不变。
+- 保留数据升级时，`route.rule_set` 中沿用旧默认路径 `./rules/remote/Ads_AWAvenue.json` 或 `./rules/remote/{tag}.srs` 的 `path` 会自动迁移为 `initial_path`；其他本地或自定义规则路径保持不变。
 - mixed 入站和两个 API 仅监听本机，端口保持 `7080`、`9999`（Clash）与 `9090`（Service）。
 - 不复制上游的示例 Provider、出站和 eBPF 入站，继续由 Catalog 与 `config/inbound/inbound.json` 生成。只输出选中的 eBPF 或 TUN，应用与接口策略按所选后端的原生语义生效。
 - 路由末尾显式保留 `Rule` 的 Proxy 兜底，与原 `route.final` 行为一致，便于修改默认模式后继续切回规则模式。
@@ -102,12 +103,13 @@ su -c '/data/adb/modules/netproxy/netproxyctl config apply --revision <读到的
 
 上游通用配置不能保证直接可用：需要保留 NetProxy 的控制 API，避免与自动生成的出站和入站重复，并确认规则路径相对于 `config/singbox/` 有效。`rules/` 不会内嵌到主配置中。
 
-安装选择“保留现有数据”时保留用户主配置，不用包内默认值覆盖它。安装器不检测、读取或转换旧配置格式；缺少当前 `config/module.json`、入站文件或主配置时明确失败。旧格式用户只能选择“仅保留节点与订阅”或“全新安装”，之后按当前格式重新配置。
+安装选择“保留现有数据”时保留用户主配置，不用包内默认值覆盖它。安装器仅执行上述旧默认项迁移，不整体转换旧配置结构；缺少当前 `config/module.json`、入站文件或主配置时明确失败。旧格式用户只能选择“仅保留节点与订阅”或“全新安装”，之后按当前格式重新配置。
 
 ## 规则集
 
 - `route.rule_set` 支持原生 inline、local、remote 规则集。自定义分流直接写入 `route.rules` 和 `dns.rules`。
 - `rules/remote/`：模块内置的 `.srs` 规则资源，由 sing-box 更新，不通过配置编辑器修改。
+- 远程规则应使用 `initial_path` 指向内置文件，在线更新独立保存在 `cache.db`；这样升级替换内置资源后不会因旧缓存校验失败而被迫联网下载。
 - 核心按各远程规则集的 `update_interval` 自动更新；Android「规则更新」、`ruleset` CLI 与模块 API 可读取状态并手动刷新。手动刷新通过原生 Clash API 串行执行，写入核心缓存，不改静态配置或 `update_interval`；服务未运行时不可用。
 
 保留配置升级时会保留主配置和自定义文件，`rules/remote/` 使用安装包提供的资源。
