@@ -81,7 +81,7 @@ Wi-Fi 策略只临时使用 `Direct` 或保存的默认模式，不写回主配�
 - mixed 入站和两个 API 仅监听本机，端口保持 `7080`、`9999`（Clash）与 `9090`（Service）。
 - 不复制上游的示例 Provider、出站和 eBPF 入站，继续由 Catalog 与 `config/inbound/inbound.json` 生成。只输出选中的 eBPF 或 TUN，应用与接口策略按所选后端的原生语义生效。
 - 路由末尾显式保留 `Rule` 的 Proxy 兜底，与原 `route.final` 行为一致，便于修改默认模式后继续切回规则模式。
-- 规则模式下，DNS 和路由均使用内置 AWAvenue 和 `geosite/category-ads-all` 拦截规则。
+- 默认配置面向稳健联网调优：节点域名解析独立走纯 UDP `dns-resolver`，`dns-direct` 同时包含 DoH 与 UDP 兜底并作为 `dns.final`，内网后缀走 `dns-local`，关闭 `optimistic` 过期缓存；路由层默认仅启用轻量 `Ads_AWAvenue` 广告拦截（仍内置 `geosite/category-ads-all` 规则文件，且保留旧配置升级时运行时自动为旧 DNS 广告拒绝补齐 `no_drop: true`），并对海外代理流量拦截 QUIC 以自动回退稳定 TCP。
 
 远程规则使用 `geosite/` 与 `geoip/` 标签，内置文件放在 `rules/remote/geosite/` 与 `rules/remote/geoip/`。保留个人主配置时不会自动替换其规则标签；如需采用新默认规则，应同时更新主配置和入站 `ebpf.local.bypass_rule_set`、`ebpf.shared.bypass_rule_set`，默认绕过标签均为 `geoip/cn`。TUN 的接管/绕过规则集按其原生字段单独配置。
 

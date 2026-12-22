@@ -54,3 +54,44 @@ func TestEffectiveConfigPreservesNativeFieldsAndOrdering(t *testing.T) {
 		t.Fatalf("failed assembly replaced the previous configuration: %v", err)
 	}
 }
+
+func TestEffectiveConfigAddsNoDropToLegacyDNSAdReject(t *testing.T) {
+	dir := t.TempDir()
+	source := paths.SingBoxConfig(dir)
+	original := []byte(`{"dns":{"rules":[{"rule_set":"geosite/category-ads-all","action":"reject"},{"rule_set":["Ads_AWAvenue","geosite/category-ads-all"],"action":"reject"},{"rule_set":"geosite/category-ads-all","action":"reject","no_drop":false}]}}`)
+	if err := os.WriteFile(source, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "runtime", "config.json")
+	if err := writeEffectiveConfig(t.Context(), dir, dest, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		DNS struct {
+			Rules []struct {
+				RuleSet any    `json:"rule_set"`
+				Action  string `json:"action"`
+				NoDrop  *bool  `json:"no_drop"`
+			} `json:"rules"`
+		} `json:"dns"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DNS.Rules[0].NoDrop == nil || !*got.DNS.Rules[0].NoDrop {
+		t.Fatalf("legacy DNS ad reject missing no_drop: %s", raw)
+	}
+	if got.DNS.Rules[1].NoDrop != nil {
+		t.Fatalf("route reject unexpectedly changed: %s", raw)
+	}
+	if got.DNS.Rules[2].NoDrop == nil || *got.DNS.Rules[2].NoDrop {
+		t.Fatalf("explicit no_drop=false was overwritten: %s", raw)
+	}
+	if current, err := os.ReadFile(source); err != nil || !bytes.Equal(current, original) {
+		t.Fatalf("user configuration changed: %v", err)
+	}
+}

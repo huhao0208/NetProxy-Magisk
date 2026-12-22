@@ -555,6 +555,7 @@ migrate_core_defaults() {
   sed \
     -e 's|"path"[[:space:]]*:[[:space:]]*"\./rules/remote/Ads_AWAvenue\.json"|"initial_path": "./rules/remote/Ads_AWAvenue.json"|' \
     -e 's|"path"[[:space:]]*:[[:space:]]*"\./rules/remote/{tag}\.srs"|"initial_path": "./rules/remote/{tag}.srs"|' \
+    -e 's|{[[:space:]]*"rule_set"[[:space:]]*:[[:space:]]*"geosite/category-ads-all",[[:space:]]*"action"[[:space:]]*:[[:space:]]*"reject"[[:space:]]*}|{ "rule_set": "geosite/category-ads-all", "action": "reject", "no_drop": true }|' \
     -e 's/"level"[[:space:]]*:[[:space:]]*"info"/"level": "warn"/' \
     -e 's/"find_process"[[:space:]]*:[[:space:]]*true/"find_process": false/' \
     -e 's/{[[:space:]]*"type":[[:space:]]*"urltest",[[:space:]]*"tag":[[:space:]]*"Auto",[[:space:]]*"outbounds":[[:space:]]*\["block"\],[[:space:]]*"use_all_providers":[[:space:]]*true[[:space:]]*}/{ "type": "urltest", "tag": "Auto", "outbounds": ["block"], "use_all_providers": true, "interval": "30m", "tolerance": 50, "idle_timeout": "30m" }/' \

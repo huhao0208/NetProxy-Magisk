@@ -14,6 +14,7 @@ const proxyServices = [
   'geosite/category-ai-!cn', 'geosite/github', 'geosite/youtube', 'geosite/google',
   'geosite/telegram', 'geosite/netflix', 'geosite/spotify',
 ]
+const proxyDomainsWithGeolocation = [...proxyServices, 'geosite/geolocation-!cn']
 
 test('模块设置只有 module.json 默认文件，字段使用 JSON 原生类型', () => {
   assert.equal(existsSync(new URL('src/module/config/module.conf', root)), false)
@@ -23,13 +24,11 @@ test('模块设置只有 module.json 默认文件，字段使用 JSON 原生类�
   })
 })
 
-test('默认配置只提供 Proxy 和 Auto 策略组，并保留模式与 DNS 语义', () => {
+test('默认配置只提供 Proxy 和 Auto 策略组，并保留稳健 DNS 与路由语义', () => {
   const expected = structuredClone(upstream)
   expected.$schema = `https://raw.githubusercontent.com/${singBox.repo}/${singBox.currentVersion}/docs/schema.json`
   expected.log.level = 'warn'
-  expected.route.default_http_client = 's-download'
   expected.log.output = 'stderr'
-  expected.route.find_process = false
   expected.experimental.cache_file.path = '/data/adb/modules/netproxy/config/singbox/cache.db'
   expected.experimental.clash_api.external_controller = '127.0.0.1:9999'
   delete expected.experimental.clash_api.external_ui
@@ -41,41 +40,64 @@ test('默认配置只提供 Proxy 和 Auto 策略组，并保留模式与 DNS �
   expected.inbounds[0].listen = '127.0.0.1'
   expected.outbounds = [
     { type: 'selector', tag: 'Proxy', outbounds: ['Auto', 'block', 'direct'], use_all_providers: true, default: 'Auto', interrupt_exist_connections: true },
-    { type: 'urltest', tag: 'Auto', outbounds: ['block'], use_all_providers: true, interval: '30m', tolerance: 50, idle_timeout: '30m' },
+    {
+      type: 'urltest', tag: 'Auto', outbounds: ['block'], use_all_providers: true,
+      url: 'https://www.gstatic.com/generate_204', interval: '5m', tolerance: 50,
+      idle_timeout: '30m', interrupt_exist_connections: false,
+    },
     { type: 'direct', tag: 'direct' },
     { type: 'block', tag: 'block' },
   ]
   delete expected.providers
+  expected.dns.servers = [
+    { tag: 'dns-proxy', type: 'group', servers: ['cloudflare', 'google'] },
+    { tag: 'dns-direct', type: 'group', servers: ['ali', 'tencent', 'ali-udp', 'tencent-udp'] },
+    { tag: 'dns-resolver', type: 'group', servers: ['ali-udp', 'tencent-udp'] },
+    { tag: 'dns-local', type: 'local' },
+    expected.dns.servers.find(server => server.tag === 'hosts'),
+    ...expected.dns.servers.filter(server => ['cloudflare', 'google', 'ali', 'tencent'].includes(server.tag)),
+    { tag: 'ali-udp', type: 'udp', server: '223.5.5.5' },
+    { tag: 'tencent-udp', type: 'udp', server: '119.29.29.29' },
+  ]
+  expected.dns.rules = [
+    { clash_mode: 'Proxy', action: 'route', server: 'dns-proxy' },
+    { clash_mode: 'Direct', action: 'route', server: 'dns-direct' },
+    { rule_set: 'geosite/bilibili', action: 'route', server: 'dns-direct' },
+    { rule_set: proxyDomainsWithGeolocation, action: 'route', server: 'dns-proxy' },
+    { rule_set: ['geosite/apple-cn', 'geosite/cn'], action: 'route', server: 'dns-direct' },
+    { domain_suffix: ['.lan', '.local', '.arpa', '.home.arpa', '.internal'], action: 'route', server: 'dns-local' },
+  ]
+  expected.dns.final = 'dns-direct'
+  delete expected.dns.optimistic
+  expected.route.default_http_client = 's-download'
+  expected.route.default_domain_resolver = 'dns-resolver'
+  expected.route.find_process = false
   expected.route.rule_set = expected.route.rule_set.filter(rule => rule.type === 'remote')
   for (const rule of expected.route.rule_set) {
     rule.initial_path = rule.path.replace('./source/rule_set/', './rules/remote/')
     delete rule.path
   }
-  for (const { rules } of [expected.dns, expected.route]) {
-    rules.find(rule => rule.clash_mode === 'Global').clash_mode = 'Proxy'
-  }
-  expected.route.rules = expected.route.rules.filter(rule => !['proxy', 'direct'].includes(rule.rule_set))
-  expected.route.rules[expected.route.rules.findIndex(rule => rule.action === 'reject')] =
-    { rule_set: ['Ads_AWAvenue', 'geosite/category-ads-all'], action: 'reject' }
-  expected.dns.rules = [
-    ...expected.dns.rules.slice(0, 2),
-    { rule_set: 'geosite/category-ads-all', action: 'reject' },
-    { rule_set: 'geosite/bilibili', action: 'route', server: 'dns-direct' },
-    { rule_set: proxyServices, action: 'route', server: 'dns-proxy' },
-    { rule_set: ['geosite/apple-cn', 'geosite/cn'], action: 'route', server: 'dns-direct' },
-  ]
-  expected.route.rules.push({ clash_mode: 'Rule', action: 'route', outbound: expected.route.final })
-  const directIndex = expected.route.rules.findIndex(rule => rule.clash_mode === 'Direct')
-  expected.route.rules.unshift(...expected.route.rules.splice(directIndex, 1))
   expected.route.rule_set.find(rule => list(rule.tag).includes('geosite/google')).tag.push(
     'geosite/github', 'geosite/youtube', 'geosite/telegram', 'geosite/spotify', 'geosite/bilibili', 'geosite/netflix',
   )
-  const serviceIndex = expected.route.rules.findIndex(rule => list(rule.rule_set).includes('geosite/category-ai-!cn'))
-  assert.ok(serviceIndex >= 0)
-  expected.route.rules.splice(serviceIndex, 1,
+  expected.route.rules = [
+    { clash_mode: 'Direct', action: 'route', outbound: 'direct' },
+    { action: 'sniff' },
+    { type: 'logical', mode: 'or', rules: [{ port: 53 }, { protocol: 'dns' }], action: 'hijack-dns' },
+    { clash_mode: 'Proxy', action: 'route', outbound: 'Proxy' },
+    { rule_set: 'Ads_AWAvenue', action: 'reject' },
+    { ip_is_private: true, action: 'route', outbound: 'direct' },
     { rule_set: 'geosite/bilibili', action: 'route', outbound: 'direct' },
+    { protocol: 'quic', rule_set: proxyDomainsWithGeolocation, action: 'reject' },
     { rule_set: proxyServices, action: 'route', outbound: 'Proxy' },
-  )
+    { rule_set: ['geosite/apple-cn', 'geosite/cn'], action: 'route', outbound: 'direct' },
+    { rule_set: ['geosite/geolocation-!cn'], action: 'route', outbound: 'Proxy' },
+    { action: 'resolve', match_only: true },
+    { rule_set: 'geoip/cn', action: 'route', outbound: 'direct' },
+    { protocol: 'quic', action: 'reject' },
+    { rule_set: ['geoip/telegram'], action: 'route', outbound: 'Proxy' },
+    { clash_mode: 'Rule', action: 'route', outbound: expected.route.final },
+  ]
   assert.deepEqual(config, expected)
 })
 
@@ -135,9 +157,9 @@ test('eBPF 默认绕过引用与上游和静态规则一致', () => {
   for (const tag of [...localBypass, ...sharedBypass]) assert.ok(tags.includes(tag), `${tag} 未在静态配置声明`)
 })
 
-test('受管入站默认选择 TUN，保留备用 eBPF 参数及关闭共享偏好', () => {
+test('受管入站默认选择 TUN 并排除 root 进程，保留备用 eBPF 参数及关闭共享偏好', () => {
   assert.deepEqual(Object.keys(managed), ['backend', 'root_policy', 'app', 'ebpf', 'tun'])
-  assert.equal(managed.root_policy, 'include')
+  assert.equal(managed.root_policy, 'exclude')
   assert.equal(managed.backend, 'tun')
   assert.deepEqual(managed.app, { enabled: false, mode: 'blacklist', proxy_apps: [], bypass_apps: [] })
   assert.deepEqual(managed.ebpf, {
@@ -153,11 +175,21 @@ test('受管入站默认选择 TUN，保留备用 eBPF 参数及关闭共享偏�
   })
 })
 
-test('默认 TUN 只接管本机，不固定上游路由和性能参数', () => {
+test('默认 TUN 只接管本机 IPv4 流量，默认配置 MTU、内网绕过与 UDP 超时', () => {
   assert.deepEqual(managed.tun, {
     type: 'tun', tag: 'netproxy-in', interface_name: 'netproxy',
-    address: ['172.19.0.1/30', 'fdfe:dcba:9876::1/126'],
-    auto_route: true, auto_redirect: true, include_interface: ['lo'], dns_mode: 'hijack',
+    mtu: 1400,
+    address: ['172.19.0.1/30'],
+    auto_route: true, auto_redirect: true,
+    route_exclude_address: [
+      '10.0.0.0/8',
+      '100.64.0.0/10',
+      '169.254.0.0/16',
+      '192.168.0.0/16',
+      '224.0.0.0/4',
+      '240.0.0.0/4',
+    ],
+    include_interface: ['lo'], dns_mode: 'hijack', udp_timeout: '5m',
   })
   assert.equal(config.route.auto_detect_interface, true)
   assert.ok(config.inbounds.every(inbound => !['ebpf', 'tun'].includes(inbound.type) && inbound.tag !== 'netproxy-in'))

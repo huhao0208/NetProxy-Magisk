@@ -66,7 +66,7 @@ internal fun RoutingPage(
             modifier = Modifier.fillMaxSize().then(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
                 .imePadding().scrollEndHaptic().overScrollVertical(),
             contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + 6.dp,
+                top = padding.calculateTopPadding(),
                 start = padding.calculateStartPadding(direction) + 12.dp,
                 end = padding.calculateEndPadding(direction) + 12.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,

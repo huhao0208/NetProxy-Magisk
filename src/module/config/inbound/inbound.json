@@ -1,6 +1,6 @@
 {
   "backend": "tun",
-  "root_policy": "include",
+  "root_policy": "exclude",
   "app": {
     "enabled": false,
     "mode": "blacklist",
@@ -35,10 +35,20 @@
     "type": "tun",
     "tag": "netproxy-in",
     "interface_name": "netproxy",
-    "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+    "mtu": 1400,
+    "address": ["172.19.0.1/30"],
     "auto_route": true,
     "auto_redirect": true,
+    "route_exclude_address": [
+      "10.0.0.0/8",
+      "100.64.0.0/10",
+      "169.254.0.0/16",
+      "192.168.0.0/16",
+      "224.0.0.0/4",
+      "240.0.0.0/4"
+    ],
     "include_interface": ["lo"],
-    "dns_mode": "hijack"
+    "dns_mode": "hijack",
+    "udp_timeout": "5m"
   }
 }

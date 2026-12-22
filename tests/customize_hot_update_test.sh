@@ -324,6 +324,27 @@ JSON
   [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
 )
 
+# 参数: 无。
+# 返回: 0=旧默认 DNS 广告拒绝已补上 no_drop，非零=回归失败。
+test_core_dns_reject_migration() (
+  reset_modules
+  cat > "$LIVE/config/singbox/config.json" <<'JSON'
+{
+  "dns": {
+    "rules": [
+      { "rule_set": "geosite/category-ads-all", "action": "reject" },
+      { "rule_set": "geosite/category-ads-all", "action": "reject", "no_drop": false }
+    ]
+  }
+}
+JSON
+  INSTALL_MODE=preserve
+  copy_user_data_locked
+  grep -Fq '"rule_set": "geosite/category-ads-all", "action": "reject", "no_drop": true' "$STAGE/config/singbox/config.json"
+  grep -Fq '"rule_set": "geosite/category-ads-all", "action": "reject", "no_drop": false' "$STAGE/config/singbox/config.json"
+  [ -z "$(find "$STAGE/config/singbox" -name '*.battery.*' -print)" ]
+)
+
 test_snapshot_rename_failure() (
   reset_modules
   mv() {
@@ -818,6 +839,7 @@ test_key_output_descriptor
 test_snapshot_modes
 test_core_battery_migration
 test_core_rule_set_migration
+test_core_dns_reject_migration
 test_snapshot_failure
 test_snapshot_rename_failure
 test_missing_current_data

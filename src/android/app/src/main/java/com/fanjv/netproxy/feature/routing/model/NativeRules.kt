@@ -17,6 +17,22 @@ internal enum class RuleTarget(val tag: String) {
     }
 }
 
+internal enum class RuleDns {
+    Follow, Proxy, Direct, Reject, Unchanged;
+
+    fun resolve(outbound: String) = if (this != Follow) this else when (outbound) {
+        "direct" -> Direct
+        "block" -> Reject
+        else -> Proxy
+    }
+
+    val serverTag get() = when (this) {
+        Proxy -> "dns-proxy"
+        Direct -> "dns-direct"
+        else -> null
+    }
+}
+
 internal enum class RuleField(val key: String) {
     DomainSuffix("domain_suffix"), Domain("domain"), DomainKeyword("domain_keyword"),
     DomainRegex("domain_regex"), IpCidr("ip_cidr"), Port("port"), PortRange("port_range"),
@@ -111,20 +127,34 @@ internal data class NativeRules(val root: JsonObject) {
                 (modes.isEmpty() || modes.any { it !in globalModes })
         }.takeIf { it >= 0 }
 
-    private fun dnsRule(rule: JsonObject): JsonObject? {
+    private fun dnsRule(rule: JsonObject, choice: RuleDns): JsonObject? {
         val (tag, match) = rule.policyRule() ?: return null
-        if (!match.field.isDomain || dns == null) return null
+        val target = choice.resolve(tag)
+        if (!match.field.isDomain || !hasDnsTarget(target)) return null
         val condition = JsonObject(mapOf(match.field.key to rule.getValue(match.field.key)))
-        if (tag == "block") return JsonObject(condition + ("action" to JsonPrimitive("reject")))
-        val server = JsonPrimitive(if (tag == "direct") "dns-direct" else "dns-proxy")
-        if ((dns["servers"] as? JsonArray).orEmpty().none { (it as? JsonObject)?.get("tag") == server }) return null
-        return JsonObject(condition + ("server" to server))
+        if (target == RuleDns.Reject) return JsonObject(condition + ("action" to JsonPrimitive("reject")))
+        return JsonObject(condition + ("server" to JsonPrimitive(requireNotNull(target.serverTag))))
+    }
+
+    private fun hasDnsTarget(target: RuleDns): Boolean {
+        if (dns == null) return false
+        if (target == RuleDns.Reject) return true
+        val server = target.serverTag ?: return false
+        return (dns["servers"] as? JsonArray).orEmpty().any {
+            (it as? JsonObject)?.get("tag") == JsonPrimitive(server)
+        }
+    }
+
+    fun dnsOptions(index: Int?, outbound: String): List<RuleDns> {
+        if (dns == null || (dnsInsertion == null && index?.let(::pairedIndex) == null)) return emptyList()
+        val choices = RuleDns.entries.filter { hasDnsTarget(it.resolve(outbound)) }
+        return if (choices.isEmpty()) emptyList() else choices + RuleDns.Unchanged
     }
 
     // 仅联动唯一、条件和目标均相同的简单规则，保留独立编写的 DNS 策略。
     fun pairedIndex(index: Int): Int? {
         val old = rules.getOrNull(index) as? JsonObject ?: return null
-        val expected = dnsRule(old) ?: return null
+        val expected = dnsRule(old, RuleDns.Follow) ?: return null
         val match = old.policyRule()!!.second
         if (rules.count { it.matches(match) } != 1) return null
         return queries.indices.singleOrNull { queries[it].matches(match) }?.takeIf {
@@ -139,9 +169,9 @@ internal data class NativeRules(val root: JsonObject) {
             (rule["rules"] as? JsonArray).orEmpty().any { it.matches(match) }
     }
 
-    fun canSync(index: Int?, rule: JsonObject): Boolean {
-        if (dnsRule(rule) == null) return false
-        val match = rule.policyRule()!!.second
+    fun canSetDns(index: Int?, rule: JsonObject, choice: RuleDns): Boolean {
+        val (tag, match) = rule.policyRule() ?: return false
+        if (!match.field.isDomain || !hasDnsTarget(choice.resolve(tag))) return false
         val paired = index?.let(::pairedIndex)
         if (paired == null && dnsInsertion == null) return false
         return rules.indices.none { it != index && rules[it].matches(match) } &&
@@ -162,7 +192,7 @@ internal data class NativeRules(val root: JsonObject) {
         index: Int?,
         rule: JsonObject?,
         insertion: Int? = null,
-        sync: Boolean = false,
+        dnsChoice: RuleDns = RuleDns.Unchanged,
         removePairedDns: Boolean = false,
     ): NativeRules {
         val updated = rules.toMutableList()
@@ -177,15 +207,15 @@ internal data class NativeRules(val root: JsonObject) {
         val result = root.toMutableMap()
         result["route"] = JsonObject(route + ("rules" to JsonArray(updated)))
         val paired = index?.let(::pairedIndex)
-        if (sync || (removePairedDns && paired != null)) {
+        if (dnsChoice != RuleDns.Unchanged || (removePairedDns && paired != null)) {
             val next = queries.toMutableList()
             if (paired != null) next.removeAt(paired)
-            if (sync && rule != null && rule.policyRule()!!.second.field.isDomain) {
-                require(canSync(index, rule))
+            if (dnsChoice != RuleDns.Unchanged && rule != null && rule.policyRule()!!.second.field.isDomain) {
+                require(canSetDns(index, rule, dnsChoice))
                 val placement = paired ?: editableIndices.firstNotNullOfOrNull {
                     if (it >= position) pairedIndex(it) else null
                 } ?: requireNotNull(dnsInsertion)
-                next.add(placement, requireNotNull(dnsRule(rule)))
+                next.add(placement, requireNotNull(dnsRule(rule, dnsChoice)))
             }
             result["dns"] = JsonObject(requireNotNull(dns) + ("rules" to JsonArray(next)))
         }
@@ -206,7 +236,8 @@ internal data class NativeRules(val root: JsonObject) {
         }
 
         private fun JsonElement.isSetRule() = this is JsonObject && "rule_set" in this &&
-            keys.all { it in setOf("type", "action", "outbound", "server", "rule_set") }
+            keys.all { it in setOf("type", "action", "outbound", "server", "rule_set") ||
+                (it == "no_drop" && this["action"] == JsonPrimitive("reject")) }
 
         private fun JsonElement?.values(): List<JsonElement> = when (this) {
             null -> emptyList()

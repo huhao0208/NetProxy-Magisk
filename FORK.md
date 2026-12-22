@@ -11,6 +11,8 @@
 - 保留数据覆盖升级（`customize.sh` `preserve`）时自动清理历史残留的 `config/telemetry` 目录，同时保留诊断包对 `config/telemetry/state.json` 的排除保护；模块卸载时同步清理 `/dev/netproxy` 运行态目录。
 - 保留数据升级时自动把旧版默认远程规则的两处 `path` 迁移为 `initial_path`（仅匹配 `./rules/remote/Ads_AWAvenue.json` 与 `./rules/remote/{tag}.srs`），避免替换内置规则后旧缓存哈希失效而联网下载；无可用节点时下载走 `Proxy -> block` 会导致 `operation not permitted` 启动失败。
 - 模块管理器操作按钮失败时保留简要结论并展示 `netproxyctl` 的脱敏错误输出，便于直接定位配置或核心启动失败。
+- 旧版配置保留 `geosite/category-ads-all` DNS 广告拒绝时，升级迁移与运行时副本会自动补齐 `no_drop: true`，避免高频广告查询触发 sing-box 静默丢包保护；Android 路由规则编辑器同步支持独立设置域名 DNS 与识别该字段。
+- 重构默认 `singbox/config.json` 与 `inbound/inbound.json`（稳健优先、防断流、防误杀）：节点域名解析独立使用纯 UDP `dns-resolver` 防 DoH 死锁，直连 DNS 提供 DoH + UDP 兜底并将 `dns.final` 设为 `dns-direct`，内网后缀走 `dns-local`，关闭 `optimistic` 过期缓存；默认路由仅启用轻量 `Ads_AWAvenue` 去广告并对海外代理流量拦截 QUIC 自动回退 TCP；默认入站 `root_policy` 设为 `exclude`，TUN 默认纯 IPv4、`mtu: 1400`、`udp_timeout: "5m"` 并排除内网与组播网段。
 - 新增打包测试与热升级测试守卫，防止 PostHog 依赖、遥测包或旧遥测目录残留回归。
 
 ### 2. 性能优化与 Root 安卓运行期减负
@@ -52,7 +54,7 @@ Android arm64 `netproxyctl`（`-trimpath -pgo=auto -ldflags="-s -w -buildid="`�
 
 - 默认 `log.level` 由 `info` 改为 `warn`，避免每个连接产生多条 `info` 日志持续写入 `logs/sing-box.log`；需要排查问题时可在管理器改回 `info` 或 `debug`。
 - 默认 `route.find_process` 由 `true` 改为 `false`：默认配置没有进程规则，开启它会让 sing-box 在每个连接上执行 socket 诊断查询和进程路径/包名查询，仅用于连接日志展示。存在 `process_name`、`process_path`、`process_path_regex` 或 `package_name` 规则时，sing-box 会自动启用所需查询；Android 分应用分流由 eBPF/TUN 按 UID 执行，不依赖该选项。
-- 默认 `Auto`（`urltest`）策略组显式配置 `"interval": "30m", "tolerance": 50, "idle_timeout": "30m"`：此前省略参数会继承 sing-box 默认的 `3m` 测速周期，在手机后台推送保活场景下全天每 3 分钟并发探测全量节点并反复唤醒 5G/LTE 基带进入高功耗长尾态；拉长至 30 分钟后后台射频主动探测频次降低 **10×**（每天从最多 480 轮降至 48 轮），而当前节点断连时 sing-box `DialContext`/`ListenPacket` 的被动故障切换依然即时触发。
+- 默认 `Auto`（`urltest`）策略组显式配置 `"url": "https://www.gstatic.com/generate_204", "interval": "5m", "tolerance": 50, "idle_timeout": "30m", "interrupt_exist_connections": false`：兼顾失效节点切换速度与长连接稳定性，避免后台测速切换打断存量连接，同时闲置 30 分钟后自动休眠。
 - 保留数据覆盖升级时，脚本会把旧默认的 `log.level: info`、`find_process: true` 与未自定义参数的默认 `Auto` 策略组自动迁移为上述省电默认；已经由用户自定义的配置保持原样。
 - 同源 `sing-box` 主机实测（200 个本地 mixed 代理连接，含启动日志）：`info` + `find_process: true` 写入 804 行 / 106,730 字节（约每连接 4 行 / 534 字节）；`info` + `false` 为 604 行 / 81,710 字节；`warn` + `false` 为 0 行 / 0 字节。该结果只证明逐连接日志写盘被消除，不代表端到端代理吞吐或整机续航提升 100 倍。
 - 长期运行的主要耗电仍是数据面（TUN/eBPF、加密协议、流量量与弱网重传）和屏幕/射频；控制面已无遥测、无定时轮询网络状态（使用 netlink 事件）、订阅默认 24 小时更新一次，规则集默认 24 小时更新一次。真机耗电、发热、待机电流仍需在 Android 设备上用系统电池统计实测，不能从主机基准外推。
