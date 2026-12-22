@@ -48,6 +48,30 @@ internal data class PolicyMember(
     @SerialName("display_name") val name: String = "",
 )
 
+@Serializable
+internal data class PolicySpeedNodeResult(
+    val tag: String,
+    val status: String,
+    @SerialName("bytes_per_second") val bytesPerSecond: Long = 0,
+    @SerialName("ttfb_ms") val ttfbMs: Long = 0,
+    val error: String = "",
+)
+
+@Serializable
+internal data class PolicySpeedStatus(
+    val running: Boolean = false,
+    val state: String = "idle",
+    @SerialName("core_started_at_millis") val coreIdentity: Long = 0,
+    @SerialName("group_tag") val groupTag: String = "",
+    @SerialName("current_member") val currentMember: String = "",
+    val total: Int = 0,
+    val completed: Int = 0,
+    @SerialName("started_at_millis") val startedAtMillis: Long = 0,
+    @SerialName("finished_at_millis") val finishedAtMillis: Long = 0,
+    val error: String = "",
+    val results: List<PolicySpeedNodeResult> = emptyList(),
+)
+
 internal fun PolicySnapshot.withRuntime(
     runtime: PolicySnapshot?,
     displayDelay: (String, PolicyMember) -> Int = { _, member -> member.delay.coerceAtLeast(0) },
@@ -200,4 +224,22 @@ internal class PolicyRepository(
             if (member != null) put("member_tag", member)
         })
     }
+
+    suspend fun startSpeedTest(identity: Long, group: String, member: String? = null): PolicySpeedStatus =
+        client.json.decodeFromJsonElement(
+            PolicySpeedStatus.serializer(),
+            client.post("/policy-groups/speed", buildJsonObject {
+                put("core_started_at_millis", identity)
+                put("group_tag", group)
+                if (member != null) put("member_tag", member)
+            }).data,
+        )
+
+    suspend fun speedTestStatus(): PolicySpeedStatus = client.read("/policy-groups/speed")
+
+    suspend fun cancelSpeedTest(): PolicySpeedStatus =
+        client.json.decodeFromJsonElement(
+            PolicySpeedStatus.serializer(),
+            client.delete("/policy-groups/speed").data,
+        )
 }

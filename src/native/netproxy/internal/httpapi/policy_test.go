@@ -1,16 +1,21 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/module"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/service"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/serviceapi"
 )
 
 func TestPolicyRoutesWhileCoreStopped(t *testing.T) {
@@ -53,6 +58,8 @@ func TestPolicyRoutesWhileCoreStopped(t *testing.T) {
 		{http.MethodPost, "/select", `{"group_tag":"Work","member_tag":"direct","core_started_at_millis":1}`, http.StatusConflict, "policy.core_changed"},
 		{http.MethodPost, "/delay", `{"group_tag":"Work","core_started_at_millis":1}`, http.StatusConflict, "policy.core_changed"},
 		{http.MethodPost, "/delay", `{"group_tag":"Work","core_started_at_millis":1,"member_tag":"direct"}`, http.StatusConflict, "policy.core_changed"},
+		{http.MethodPost, "/speed", `{"group_tag":"","core_started_at_millis":1}`, http.StatusBadRequest, "policy.invalid"},
+		{http.MethodPost, "/speed", `{"group_tag":"Work","core_started_at_millis":1}`, http.StatusConflict, "policy.core_changed"},
 	} {
 		recorder, result := resourceRequest(t, server, test.method, route+test.suffix, test.body)
 		if recorder.Code != test.status || result.Code != test.code {
@@ -66,6 +73,108 @@ func TestPolicyRoutesWhileCoreStopped(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated policy read returned %d", recorder.Code)
 	}
+}
+
+func TestPolicySpeedRoutesSerialProgressAndCancellation(t *testing.T) {
+	server := resourceFixture(t)
+	resourceWriteFile(t, server.options.StateFile, `{"schema":1,"state":"ready","pid":99,"active_backend":"tun","core_started_at_millis":1234}`)
+
+	releaseSecond := make(chan struct{})
+	secondEntered := make(chan struct{})
+	restore := module.SetSpeedTestHooksForTest(
+		func(_ context.Context, _ module.Options) (service.PolicySnapshot, error) {
+			return service.PolicySnapshot{
+				Live:                true,
+				CoreStartedAtMillis: 1234,
+				Groups: []serviceapi.Group{
+					{
+						Tag:        "Proxy",
+						Type:       "selector",
+						Selectable: true,
+						Selected:   "Auto",
+						Items: []serviceapi.GroupItem{
+							{Tag: "Auto", Type: "urltest"},
+							{Tag: "block", Type: "block"},
+							{Tag: "direct", Type: "direct"},
+							{Tag: "Sub/HK-01", Type: "vless"},
+							{Tag: "Sub/JP-02", Type: "hysteria2"},
+							{Tag: "Sub/SG-03", Type: "trojan"},
+						},
+					},
+					{
+						Tag:  "Auto",
+						Type: "urltest",
+						Items: []serviceapi.GroupItem{
+							{Tag: "Sub/HK-01", Type: "vless"},
+						},
+					},
+				},
+			}, nil
+		},
+		func(_ context.Context, _ module.Options) (module.SpeedTestNodeProbe, func(), error) {
+			probe := func(ctx context.Context, tag, _ string) (int64, int64, error) {
+				switch tag {
+				case "Sub/HK-01":
+					return 18_500_000, 42, nil
+				case "Sub/JP-02":
+					close(secondEntered)
+					select {
+					case <-releaseSecond:
+						return 0, 0, errors.New("节点连接超时")
+					case <-ctx.Done():
+						return 0, 0, ctx.Err()
+					}
+				default:
+					return 6_200_000, 88, nil
+				}
+			}
+			return probe, func() {}, nil
+		},
+	)
+	defer restore()
+
+	var initial module.SpeedTestStatus
+	resourceAssertSuccess(t, server, http.MethodGet, "/api/v1/policy-groups/speed", "", "policy.speed_status", &initial)
+	if initial.Running || initial.State != "idle" {
+		t.Fatalf("expected idle initial speed status, got %+v", initial)
+	}
+
+	var started module.SpeedTestStatus
+	resourceAssertSuccess(t, server, http.MethodPost, "/api/v1/policy-groups/speed",
+		`{"group_tag":"Proxy","core_started_at_millis":1234}`, "policy.speed_started", &started)
+	if !started.Running || started.Total != 3 || len(started.Results) != 3 ||
+		started.Results[0].Tag != "Sub/HK-01" || started.Results[1].Tag != "Sub/JP-02" || started.Results[2].Tag != "Sub/SG-03" {
+		t.Fatalf("virtual members were not filtered from speed test targets: %+v", started)
+	}
+
+	select {
+	case <-secondEntered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for serial speedtest to reach second node")
+	}
+
+	// 运行期间重复启动应返回 409 api.busy
+	recorder, conflict := resourceRequest(t, server, http.MethodPost, "/api/v1/policy-groups/speed",
+		`{"group_tag":"Proxy","core_started_at_millis":1234}`)
+	if recorder.Code != http.StatusConflict || conflict.Code != "api.busy" {
+		t.Fatalf("expected 409 api.busy while running, got %d %s", recorder.Code, conflict.Code)
+	}
+
+	var mid module.SpeedTestStatus
+	resourceAssertSuccess(t, server, http.MethodGet, "/api/v1/policy-groups/speed", "", "policy.speed_status", &mid)
+	if !mid.Running || mid.Completed != 1 || mid.CurrentMember != "Sub/JP-02" ||
+		mid.Results[0].Status != "ok" || mid.Results[0].BytesPerSecond != 18_500_000 ||
+		mid.Results[1].Status != "testing" || mid.Results[2].Status != "pending" {
+		t.Fatalf("unexpected mid-run speed status: %+v", mid)
+	}
+
+	var canceled module.SpeedTestStatus
+	resourceAssertSuccess(t, server, http.MethodDelete, "/api/v1/policy-groups/speed", "", "policy.speed_canceled", &canceled)
+	if canceled.Running || canceled.State != "canceled" ||
+		canceled.Results[0].Status != "ok" || canceled.Results[1].Status != "canceled" || canceled.Results[2].Status != "canceled" {
+		t.Fatalf("cancel did not preserve finished node and mark remaining canceled: %+v", canceled)
+	}
+	close(releaseSecond)
 }
 
 func TestConfiguredPolicyRouteIgnoresUnavailableReadyCore(t *testing.T) {

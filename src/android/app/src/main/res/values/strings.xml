@@ -888,4 +888,12 @@
     <string name="rulesets_backend_outdated">The module backend is outdated. Flash the latest module zip and restart the service.</string>
     <string name="rulesets_not_found">Remote rule set not found</string>
     <string name="rulesets_item_meta">%1$s · %2$d rules · %3$s</string>
+    <string name="node_speed_test_group">Test group speed</string>
+    <string name="node_speed_test_stop">Stop speed test</string>
+    <string name="a_group_speed_testing">Testing speed %1$d/%2$d…</string>
+    <string name="speed_testing">Speed…</string>
+    <string name="speed_failed">Failed</string>
+    <string name="a_node_sort_speed">Sorted by speed</string>
+    <string name="a_node_sort_speed_action">Sort by speed</string>
+    <string name="node_speed_complete">Speed test complete</string>
 </resources>

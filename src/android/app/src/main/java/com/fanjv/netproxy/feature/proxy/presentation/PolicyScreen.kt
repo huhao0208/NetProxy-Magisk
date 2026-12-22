@@ -35,13 +35,16 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -78,12 +80,16 @@ import com.fanjv.netproxy.core.ui.resolve
 import com.fanjv.netproxy.core.ui.theme.appColors
 import com.fanjv.netproxy.feature.proxy.data.PolicyGroup
 import com.fanjv.netproxy.feature.proxy.data.PolicyMember
+import com.fanjv.netproxy.feature.proxy.data.PolicySpeedStore
 import com.fanjv.netproxy.navigation.LocalNavigator
 import com.fanjv.netproxy.navigation.Route
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
 private const val FILTER_ALL = "__all__"
+private const val SORT_DEFAULT = 0
+private const val SORT_LATENCY = 3
+private const val SORT_SPEED = 4
 
 private val NodeLayout.icon: ImageVector
     get() = when (this) {
@@ -93,7 +99,7 @@ private val NodeLayout.icon: ImageVector
         NodeLayout.List -> Icons.AutoMirrored.Rounded.ViewList
     }
 
-/** 节点页：按策略组筛选、四种布局切换、分组测速、搜索与延迟排序。 */
+/** 节点页：按策略组筛选、四种布局切换、分组测延迟/一键测速、搜索与延迟/网速排序。 */
 @Composable
 internal fun PolicyScreen(
     bottomPadding: Dp,
@@ -107,6 +113,13 @@ internal fun PolicyScreen(
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
     val preferences = remember(context) { context.getSharedPreferences("node_display", Context.MODE_PRIVATE) }
+
+    LaunchedEffect(viewModel, context) {
+        viewModel.attachSpeedStore(
+            PolicySpeedStore(context.getSharedPreferences("policy_speeds", Context.MODE_PRIVATE))
+        )
+    }
+
     var layout by remember {
         mutableStateOf(
             NodeLayout.fromKey(preferences.getString("node_layout", null))
@@ -114,8 +127,12 @@ internal fun PolicyScreen(
         )
     }
     var showLayoutPicker by remember { mutableStateOf(false) }
-    var sortByDelay by remember {
-        mutableStateOf(preferences.getInt("sort", 0) == 3)
+    var sortMode by remember {
+        mutableIntStateOf(
+            preferences.getInt("sort", SORT_DEFAULT).let { saved ->
+                if (saved == SORT_LATENCY || saved == SORT_SPEED) saved else SORT_DEFAULT
+            }
+        )
     }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
@@ -130,23 +147,30 @@ internal fun PolicyScreen(
 
     val groups = state.snapshot?.groups.orEmpty()
     val groupTags = remember(groups) { groups.map { it.tag } }
+    val groupTagSet = remember(groupTags) { groupTags.toSet() }
     val activeFilter = filter.takeIf { it == FILTER_ALL || it in groupTags } ?: FILTER_ALL
     val visibleGroups = remember(groups, activeFilter) {
         groups.filter { activeFilter == FILTER_ALL || it.tag == activeFilter }
     }
     val overviewMode = activeFilter == FILTER_ALL && query.isBlank()
-    val canTest = state.live && !state.operating && !state.hasActiveManualTest
+    val canTest = state.live && !state.operating && !state.hasActiveManualTest && !state.hasActiveSpeedTest
     // 仅在节点页处于当前可见标签页时运行无限动效，避免 HorizontalPager 离屏缓存持续刷帧。
-    val testMotion = rememberTestMotion(isActive && state.hasActiveManualTest)
+    val testMotion = rememberTestMotion(isActive && (state.hasActiveManualTest || state.hasActiveSpeedTest))
 
     LaunchedEffect(activeFilter) {
         gridState.scrollToItem(0)
     }
 
     // 缓存各分组的筛选与排序结果，避免节点页高频重组时重复遍历与排序。
-    val visibleMembersByGroup = remember(groups, query, activeFilter, sortByDelay, state.live) {
+    val speeds = state.data.speeds
+    val visibleMembersByGroup = remember(groups, query, activeFilter, sortMode, state.live, speeds) {
         val text = query.trim().lowercase()
-        val sortActiveDelay = sortByDelay && state.live
+        val liveSort = if (state.live) sortMode else SORT_DEFAULT
+        val speedNodes = if (state.live && speeds.coreIdentity == state.data.runtime?.coreIdentity) {
+            speeds.nodes
+        } else {
+            emptyMap()
+        }
         groups.associate { group ->
             if (activeFilter != FILTER_ALL && group.tag != activeFilter) return@associate group.tag to emptyList()
             val filtered = group.items.filter { member ->
@@ -156,14 +180,26 @@ internal fun PolicyScreen(
                 }
                 true
             }
-            val ordered = if (sortActiveDelay) {
-                filtered.sortedWith(
+            val ordered = when (liveSort) {
+                SORT_LATENCY -> filtered.sortedWith(
                     compareBy(
                         { if (it.delay > 0) it.delay else Int.MAX_VALUE },
                         { it.displayName.lowercase() },
                     )
                 )
-            } else filtered
+                SORT_SPEED -> filtered.sortedWith(
+                    compareByDescending<PolicyMember> { member ->
+                        val bps = speedNodes[member.tag]
+                        when {
+                            bps != null && bps > 0L -> bps
+                            bps != null && bps < 0L -> -1L
+                            else -> -2L
+                        }
+                    }.thenBy { if (it.delay > 0) it.delay else Int.MAX_VALUE }
+                        .thenBy { it.displayName.lowercase() }
+                )
+                else -> filtered
+            }
             group.tag to ordered
         }
     }
@@ -254,17 +290,24 @@ internal fun PolicyScreen(
                         val selectedTag = state.selectedMember(group)
                         val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
                         val testing = state.isTesting(group.tag)
+                        val speedTesting = state.isSpeedTesting(group.tag)
+                        val hasProxyMembers = group.hasTestableProxyMembers(groupTagSet)
                         item(key = "overview:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
                             GroupHeaderCard(
                                 group = group,
                                 selectedName = selectedName,
                                 testing = testing,
+                                speedTesting = speedTesting,
+                                speedCompleted = state.speedStatus?.completed ?: 0,
+                                speedTotal = state.speedStatus?.total ?: 0,
                                 animate = isActive,
                                 canTest = canTest && group.items.any { it.runtimeAvailable },
+                                canBandwidthTest = if (speedTesting) !state.operating else (canTest && hasProxyMembers),
                                 canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
                                 overview = true,
                                 onOpen = { filter = group.tag },
-                                onSpeedTest = { viewModel.delay(group.tag) },
+                                onDelayTest = { viewModel.delay(group.tag) },
+                                onBandwidthTest = { viewModel.toggleSpeedTest(group.tag) },
                                 onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
                             )
                         }
@@ -280,18 +323,25 @@ internal fun PolicyScreen(
                         val selectedName = group.items.firstOrNull { it.tag == selectedTag }?.displayName.orEmpty()
                         val visibleItems = visibleMembersByGroup[group.tag].orEmpty()
                         val testing = state.isTesting(group.tag)
+                        val speedTesting = state.isSpeedTesting(group.tag)
+                        val hasProxyMembers = group.hasTestableProxyMembers(groupTagSet)
 
                         item(key = "header:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
                             GroupHeaderCard(
                                 group = group,
                                 selectedName = selectedName,
                                 testing = testing,
+                                speedTesting = speedTesting,
+                                speedCompleted = state.speedStatus?.completed ?: 0,
+                                speedTotal = state.speedStatus?.total ?: 0,
                                 animate = isActive,
                                 canTest = canTest && group.items.any { it.runtimeAvailable },
+                                canBandwidthTest = if (speedTesting) !state.operating else (canTest && hasProxyMembers),
                                 canEdit = !state.stale && !state.operating && group.type in policyGroupTypes,
                                 overview = false,
                                 onOpen = null,
-                                onSpeedTest = { viewModel.delay(group.tag) },
+                                onDelayTest = { viewModel.delay(group.tag) },
+                                onBandwidthTest = { viewModel.toggleSpeedTest(group.tag) },
                                 onEdit = { navigator.push(Route.PolicyGroupEdit(group.tag)) },
                             )
                         }
@@ -331,6 +381,8 @@ internal fun PolicyScreen(
                                     canTest = canTest && member.runtimeAvailable,
                                     layout = layout,
                                     motion = testMotion,
+                                    speedBytesPerSecond = state.memberSpeed(member),
+                                    speedTesting = state.isSpeedTestingMember(group.tag, member),
                                     onClick = { viewModel.select(group.tag, member.tag) },
                                     onTest = { viewModel.delayNode(group.tag, member.tag) },
                                 )
@@ -343,29 +395,62 @@ internal fun PolicyScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
                                     text = stringResource(
-                                        if (sortByDelay) R.string.a_node_sort_latency else R.string.a_node_sort_default
+                                        when (sortMode) {
+                                            SORT_LATENCY -> R.string.a_node_sort_latency
+                                            SORT_SPEED -> R.string.a_node_sort_speed
+                                            else -> R.string.a_node_sort_default
+                                        }
                                     ),
                                     modifier = Modifier.weight(1f),
                                     style = TextStyle(fontSize = 11.sp),
                                     color = p.muted,
                                 )
-                                Text(
-                                    text = stringResource(
-                                        if (sortByDelay) R.string.a_node_sort_reset else R.string.a_node_sort_action
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            sortByDelay = !sortByDelay
-                                            preferences.edit { putInt("sort", if (sortByDelay) 3 else 0) }
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
-                                    color = p.accent,
-                                )
+                                if (sortMode != SORT_LATENCY) {
+                                    Text(
+                                        text = stringResource(R.string.a_node_sort_action),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                sortMode = SORT_LATENCY
+                                                preferences.edit { putInt("sort", SORT_LATENCY) }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
+                                        color = p.accent,
+                                    )
+                                }
+                                if (sortMode != SORT_SPEED) {
+                                    Text(
+                                        text = stringResource(R.string.a_node_sort_speed_action),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                sortMode = SORT_SPEED
+                                                preferences.edit { putInt("sort", SORT_SPEED) }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
+                                        color = p.accent,
+                                    )
+                                }
+                                if (sortMode != SORT_DEFAULT) {
+                                    Text(
+                                        text = stringResource(R.string.a_node_sort_reset),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                sortMode = SORT_DEFAULT
+                                                preferences.edit { putInt("sort", SORT_DEFAULT) }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight(750)),
+                                        color = p.accent,
+                                    )
+                                }
                             }
                         }
                     }
@@ -388,7 +473,6 @@ internal fun PolicyScreen(
             },
         )
     }
-
 }
 
 internal val PolicyMember.displayName: String
@@ -409,17 +493,22 @@ private fun GroupHeaderCard(
     group: PolicyGroup,
     selectedName: String,
     testing: Boolean,
+    speedTesting: Boolean,
+    speedCompleted: Int,
+    speedTotal: Int,
     animate: Boolean,
     canTest: Boolean,
+    canBandwidthTest: Boolean,
     canEdit: Boolean,
     overview: Boolean,
     onOpen: (() -> Unit)?,
-    onSpeedTest: () -> Unit,
+    onDelayTest: () -> Unit,
+    onBandwidthTest: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val p = appColors()
     val spin = if (testing && animate) {
-        val transition = rememberInfiniteTransition(label = "speedTestSpin")
+        val transition = rememberInfiniteTransition(label = "delayTestSpin")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
@@ -427,7 +516,7 @@ private fun GroupHeaderCard(
                 animation = tween(durationMillis = 900, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
-            label = "speedTestSpinAngle",
+            label = "delayTestSpinAngle",
         )
     } else {
         null
@@ -436,7 +525,7 @@ private fun GroupHeaderCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -473,6 +562,7 @@ private fun GroupHeaderCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = when {
+                            speedTesting -> stringResource(R.string.a_group_speed_testing, speedCompleted, speedTotal)
                             testing -> stringResource(R.string.a_group_testing, group.items.size)
                             overview -> stringResource(R.string.node_count, group.items.size)
                             selectedName.isNotBlank() -> stringResource(R.string.a_group_current, selectedName)
@@ -496,7 +586,7 @@ private fun GroupHeaderCard(
             ARoundButton(
                 icon = if (testing) Icons.Rounded.Refresh else Icons.Rounded.Bolt,
                 contentDescription = stringResource(R.string.node_test_current_group),
-                onClick = onSpeedTest,
+                onClick = onDelayTest,
                 iconModifier = if (spin != null) {
                     Modifier.graphicsLayer { rotationZ = spin.value }
                 } else {
@@ -507,6 +597,18 @@ private fun GroupHeaderCard(
                 container = if (testing) p.accentSoft else p.card,
                 tint = if (testing) p.accent else null,
                 enabled = canTest && !testing,
+            )
+            ARoundButton(
+                icon = if (speedTesting) Icons.Rounded.Pause else Icons.Rounded.Speed,
+                contentDescription = stringResource(
+                    if (speedTesting) R.string.node_speed_test_stop else R.string.node_speed_test_group
+                ),
+                onClick = onBandwidthTest,
+                size = 36.dp,
+                iconSize = 17.dp,
+                container = if (speedTesting) p.accentSoft else p.card,
+                tint = if (speedTesting) p.accent else null,
+                enabled = canBandwidthTest,
             )
             if (canEdit) {
                 ARoundButton(

@@ -3,6 +3,8 @@ package com.fanjv.netproxy.feature.proxy.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fanjv.netproxy.R
+import com.fanjv.netproxy.core.api.ModuleApiException
+import com.fanjv.netproxy.core.config.policyGroupTypes
 import com.fanjv.netproxy.core.ui.UiText
 import com.fanjv.netproxy.core.ui.toUiText
 import com.fanjv.netproxy.feature.proxy.data.PolicyDelayStore
@@ -11,7 +13,9 @@ import com.fanjv.netproxy.feature.proxy.data.PolicyGroup
 import com.fanjv.netproxy.feature.proxy.data.PolicyMember
 import com.fanjv.netproxy.feature.proxy.data.PolicyRepository
 import com.fanjv.netproxy.feature.proxy.data.PolicySnapshot
-import com.fanjv.netproxy.core.config.policyGroupTypes
+import com.fanjv.netproxy.feature.proxy.data.PolicySpeedStatus
+import com.fanjv.netproxy.feature.proxy.data.PolicySpeedStore
+import com.fanjv.netproxy.feature.proxy.data.PolicySpeeds
 import com.fanjv.netproxy.feature.proxy.data.withRuntime
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -32,6 +36,7 @@ internal data class PolicyData(
     val runtimeConfirmed: Boolean = runtime != null,
     val runtimeUnavailable: Boolean = false,
     val delays: PolicyDelays = PolicyDelays(),
+    val speeds: PolicySpeeds = PolicySpeeds(),
 ) {
     val snapshot: PolicySnapshot? by lazy {
         configured?.withRuntime(runtime.takeUnless { runtimeUnavailable }) { tag, member ->
@@ -40,6 +45,14 @@ internal data class PolicyData(
             } else 0
         }
     }
+}
+
+internal fun PolicyGroup.hasTestableProxyMembers(groupTags: Set<String>): Boolean = items.any { member ->
+    member.runtimeAvailable &&
+        member.tag != "direct" &&
+        member.tag != "block" &&
+        member.tag !in groupTags &&
+        member.type.lowercase() !in setOf("direct", "block", "selector", "urltest")
 }
 
 internal data class PolicyState(
@@ -51,6 +64,7 @@ internal data class PolicyState(
     val noticeId: Long = 0,
     val noticeIsError: Boolean = false,
     val manualTests: Map<String, ManualPolicyTest> = emptyMap(),
+    val speedStatus: PolicySpeedStatus? = null,
 ) {
     val loading: Boolean get() = refreshing || (data.configured == null && !stale)
     val live: Boolean get() = !stale && data.runtimeConfirmed && snapshot?.live == true
@@ -65,11 +79,25 @@ internal data class PolicyState(
 
     val hasActiveManualTest: Boolean get() = manualTests.values.any { !it.timedOut && !it.finished }
 
+    val hasActiveSpeedTest: Boolean
+        get() = live && speedStatus?.running == true && speedStatus.coreIdentity == snapshot?.coreIdentity
+
     fun isTesting(groupTag: String): Boolean =
         manualTests[groupTag]?.let { it.testMember == null && !it.timedOut && !it.finished } == true
 
+    fun isSpeedTesting(groupTag: String): Boolean =
+        hasActiveSpeedTest && speedStatus?.groupTag == groupTag
+
     fun isPending(groupTag: String, member: PolicyMember): Boolean =
         manualTests[groupTag]?.let { !it.timedOut && !it.finished && member.tag in it.previous && !it.hasResult(member) } == true
+
+    fun isSpeedTestingMember(groupTag: String, member: PolicyMember): Boolean =
+        isSpeedTesting(groupTag) && speedStatus?.results?.firstOrNull { it.tag == member.tag }?.status == "testing"
+
+    fun memberSpeed(member: PolicyMember): Long? =
+        if (live && data.runtimeConfirmed && data.speeds.coreIdentity == data.runtime?.coreIdentity) {
+            data.speeds.nodes[member.tag]
+        } else null
 
     val snapshot: PolicySnapshot? get() = data.snapshot
 }
@@ -103,12 +131,22 @@ internal class PolicyViewModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val delayStore: PolicyDelayStore? = null,
     private val manualTestTimeoutMillis: Long = 30_000,
+    private var speedStore: PolicySpeedStore? = null,
+    private val speedPollIntervalMillis: Long = 700,
 ) : ViewModel(scope) {
-    private val mutable = MutableStateFlow(PolicyState(PolicyData(delays = delayStore?.load() ?: PolicyDelays())))
+    private val mutable = MutableStateFlow(
+        PolicyState(
+            PolicyData(
+                delays = delayStore?.load() ?: PolicyDelays(),
+                speeds = speedStore?.load() ?: PolicySpeeds(),
+            )
+        )
+    )
     val state = mutable.asStateFlow()
     private var changes: Job? = null
     private var read: Job? = null
     private var runtimeRead: Job? = null
+    private var speedPoll: Job? = null
     private var visible = false
     private var visibilityGeneration = 0L
     private var runtimeRevision = 0L
@@ -116,6 +154,21 @@ internal class PolicyViewModel(
     private var configuredRefreshPending = false
     private var manualTestId = 0L
     private val testTimeouts = mutableMapOf<String, Job>()
+
+    fun attachSpeedStore(store: PolicySpeedStore) {
+        if (speedStore != null) return
+        speedStore = store
+        val loaded = store.load()
+        if (loaded.coreIdentity <= 0 || loaded.nodes.isEmpty()) return
+        mutable.update { current ->
+            val runtimeId = current.data.runtime?.coreIdentity ?: 0L
+            if (runtimeId > 0 && runtimeId != loaded.coreIdentity) return@update current
+            val merged = if (current.data.speeds.coreIdentity == loaded.coreIdentity) {
+                loaded.copy(nodes = loaded.nodes + current.data.speeds.nodes)
+            } else loaded
+            current.copy(data = current.data.copy(speeds = merged))
+        }
+    }
 
     fun setVisible(value: Boolean) {
         if (visible == value) return
@@ -125,12 +178,23 @@ internal class PolicyViewModel(
             changes?.cancel()
             read?.cancel()
             runtimeRead?.cancel()
+            speedPoll?.cancel()
+            speedPoll = null
             clearManualTestJobs()
-            mutable.update { it.copy(data = it.data.copy(runtimeConfirmed = false), refreshing = false, manualTests = emptyMap()) }
+            mutable.update {
+                it.copy(
+                    data = it.data.copy(runtimeConfirmed = false),
+                    refreshing = false,
+                    manualTests = emptyMap(),
+                )
+            }
             return
         }
         refresh()
         refreshRuntime()
+        if (mutable.value.speedStatus?.running == true) {
+            startSpeedPolling()
+        }
         changes = viewModelScope.launch {
             repository.changes().collect { result ->
                 val snapshot = result.getOrNull()
@@ -201,13 +265,23 @@ internal class PolicyViewModel(
     private fun applyRuntime(snapshot: PolicySnapshot) {
         val current = mutable.value
         var delays = current.data.delays
+        var speeds = current.data.speeds
+        var speedStatus = current.speedStatus
         val tests = current.manualTests.filterValues { snapshot.live && it.coreIdentity == snapshot.coreIdentity }
             .toMutableMap()
         (current.manualTests.keys - tests.keys).forEach { testTimeouts.remove(it)?.cancel() }
+        if (!snapshot.live || (speedStatus != null && speedStatus.coreIdentity != snapshot.coreIdentity)) {
+            speedPoll?.cancel()
+            speedPoll = null
+            speedStatus = null
+        }
         if (snapshot.live && snapshot.coreIdentity > 0) {
             if (delays.coreIdentity != snapshot.coreIdentity) {
                 delays = PolicyDelays(snapshot.coreIdentity)
                 clearManualTestJobs()
+            }
+            if (speeds.coreIdentity != snapshot.coreIdentity) {
+                speeds = PolicySpeeds(snapshot.coreIdentity)
             }
             for (group in snapshot.groups) {
                 val test = tests[group.tag] ?: continue
@@ -230,16 +304,24 @@ internal class PolicyViewModel(
             }
         }
         if (delays != current.data.delays) delayStore?.save(delays)
+        if (speeds != current.data.speeds) speedStore?.save(speeds)
         mutable.value = current.copy(
-            data = PolicyData(current.data.configured, snapshot, delays = delays),
+            data = PolicyData(current.data.configured, snapshot, delays = delays, speeds = speeds),
             manualTests = tests,
+            speedStatus = speedStatus,
         )
     }
 
     private fun markRuntimeUnavailable() {
         clearManualTestJobs()
+        speedPoll?.cancel()
+        speedPoll = null
         mutable.update {
-            it.copy(data = it.data.copy(runtimeConfirmed = false, runtimeUnavailable = true), manualTests = emptyMap())
+            it.copy(
+                data = it.data.copy(runtimeConfirmed = false, runtimeUnavailable = true),
+                manualTests = emptyMap(),
+                speedStatus = null,
+            )
         }
     }
 
@@ -261,6 +343,143 @@ internal class PolicyViewModel(
     fun delayNode(group: String, member: String) = operate(group, testDelay = true, testMember = member) { identity ->
         repository.delay(identity, group, member)
         null
+    }
+
+    fun toggleSpeedTest(group: String) {
+        val current = mutable.value
+        if (!visible || current.operating || !current.live) return
+        if (current.hasActiveSpeedTest) {
+            if (current.speedStatus?.groupTag == group) {
+                cancelSpeedTest()
+            }
+            return
+        }
+        startSpeedTest(group)
+    }
+
+    fun startSpeedTest(group: String) {
+        val current = mutable.value
+        val snapshot = current.snapshot ?: return
+        if (!visible || current.operating || !current.live || current.hasActiveManualTest || current.hasActiveSpeedTest) return
+        val groupTags = snapshot.groups.map { it.tag }.toSet()
+        val targetGroup = snapshot.groups.firstOrNull { it.tag == group } ?: return
+        if (!targetGroup.hasTestableProxyMembers(groupTags)) return
+
+        val generation = visibilityGeneration
+        speedPoll?.cancel()
+        speedPoll = null
+        mutable.update { it.copy(operating = true, notice = UiText.Empty) }
+        viewModelScope.launch {
+            try {
+                val status = repository.startSpeedTest(snapshot.coreIdentity, group)
+                ensureActive()
+                if (visible && generation == visibilityGeneration) {
+                    applySpeedStatus(status, notifyCompletion = true)
+                    if (status.running) {
+                        startSpeedPolling()
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: ModuleApiException) {
+                ensureActive()
+                val text = if (error.resultCode == "api.not_found") {
+                    UiText.Resource(R.string.rulesets_backend_outdated)
+                } else {
+                    error.toUiText()
+                }
+                postNotice(text, isError = true)
+            } catch (error: Exception) {
+                ensureActive()
+                postNotice(error.toUiText(), isError = true)
+            } finally {
+                mutable.update { it.copy(operating = false) }
+            }
+        }
+    }
+
+    fun cancelSpeedTest() {
+        val current = mutable.value
+        if (!visible || current.operating || !current.hasActiveSpeedTest) return
+        speedPoll?.cancel()
+        speedPoll = null
+        mutable.update { it.copy(operating = true) }
+        viewModelScope.launch {
+            try {
+                val canceled = repository.cancelSpeedTest()
+                ensureActive()
+                applySpeedStatus(canceled, notifyCompletion = false)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                postNotice(error.toUiText(), isError = true)
+            } finally {
+                mutable.update { it.copy(operating = false) }
+            }
+        }
+    }
+
+    private fun startSpeedPolling() {
+        speedPoll?.cancel()
+        val generation = visibilityGeneration
+        speedPoll = viewModelScope.launch {
+            while (visible && generation == visibilityGeneration) {
+                coroutineDelay(speedPollIntervalMillis)
+                if (!visible || generation != visibilityGeneration) break
+                val status = try {
+                    repository.speedTestStatus()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    break
+                }
+                ensureActive()
+                if (!visible || generation != visibilityGeneration) break
+                applySpeedStatus(status, notifyCompletion = true)
+                if (!status.running) break
+            }
+            speedPoll = null
+        }
+    }
+
+    private fun applySpeedStatus(status: PolicySpeedStatus, notifyCompletion: Boolean) {
+        val current = mutable.value
+        val runtimeIdentity = current.data.runtime?.coreIdentity ?: 0L
+        if (runtimeIdentity <= 0 || (status.coreIdentity > 0 && status.coreIdentity != runtimeIdentity)) {
+            return
+        }
+        val updates = buildMap<String, Long> {
+            for (entry in status.results) {
+                when (entry.status) {
+                    "ok" -> if (entry.bytesPerSecond > 0) put(entry.tag, entry.bytesPerSecond)
+                    "failed" -> put(entry.tag, -1L)
+                }
+            }
+        }
+        var speeds = current.data.speeds
+        if (speeds.coreIdentity != runtimeIdentity) {
+            speeds = PolicySpeeds(runtimeIdentity)
+        }
+        if (updates.isNotEmpty()) {
+            speeds = speeds.copy(coreIdentity = runtimeIdentity, nodes = speeds.nodes + updates)
+            if (speeds != current.data.speeds) {
+                speedStore?.save(speeds)
+            }
+        }
+        val wasRunning = current.speedStatus?.running == true
+        mutable.update {
+            it.copy(
+                data = it.data.copy(speeds = speeds),
+                speedStatus = status,
+            )
+        }
+        if (notifyCompletion && wasRunning && !status.running) {
+            when (status.state) {
+                "completed" -> postNotice(UiText.Resource(R.string.node_speed_complete))
+                "failed" -> if (status.error.isNotBlank()) postNotice(UiText.Dynamic(status.error), isError = true)
+            }
+        }
     }
 
     fun deleteGroup(tag: String, type: String) {
@@ -310,7 +529,7 @@ internal class PolicyViewModel(
             targetGroup?.items?.firstOrNull { it.tag == testMember }?.runtimeAvailable == true
         }
         if (!visible || current.operating || (!current.live && (testDelay || !current.stopped)) ||
-            (testDelay && current.hasActiveManualTest) ||
+            (testDelay && (current.hasActiveManualTest || current.hasActiveSpeedTest)) ||
             (testDelay && !testable)
         ) return
         val runtimeItems = current.data.runtime?.groups?.firstOrNull { it.tag == group }?.items.orEmpty()

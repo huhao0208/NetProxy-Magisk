@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.theme.appColors
+import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -104,7 +106,7 @@ internal fun rememberTestMotion(active: Boolean): TestMotion? {
     return remember(sweep, pulse) { TestMotion(sweep, pulse) }
 }
 
-/** 节点卡片：四种布局共用选中、测速动效与延迟配色。 */
+/** 节点卡片：四种布局共用选中、测速动效、延迟与带宽配色。 */
 @Composable
 internal fun PolicyNodeCard(
     title: String,
@@ -116,21 +118,26 @@ internal fun PolicyNodeCard(
     canTest: Boolean,
     layout: NodeLayout,
     motion: TestMotion? = null,
+    speedBytesPerSecond: Long? = null,
+    speedTesting: Boolean = false,
     onClick: () -> Unit,
     onTest: () -> Unit,
 ) {
     val p = appColors()
     val shape = RoundedCornerShape(17.dp)
+    val activeMeasuring = measuring || speedTesting
     val background = if (selected) p.accentSoft else p.field
     val borderColor = when {
-        measuring -> p.accent.copy(alpha = 0.38f)
+        activeMeasuring -> p.accent.copy(alpha = 0.38f)
         selected -> p.accent.copy(alpha = 0.30f)
         else -> Color.Transparent
     }
     val latencyText = latencyLabel(latency, measuring)
     val tint = latencyColor(latency, measuring)
-    val sweep = if (measuring) motion?.sweep else null
-    val pulse = if (measuring) motion?.pulse else null
+    val speedText = speedLabel(speedBytesPerSecond, speedTesting)
+    val speedTint = speedColor(speedBytesPerSecond, speedTesting)
+    val sweep = if (activeMeasuring) motion?.sweep else null
+    val pulse = if (activeMeasuring) motion?.pulse else null
     val pop = remember { Animatable(1f) }
     var lastLatency by remember { mutableStateOf(latency) }
     LaunchedEffect(latency) {
@@ -189,7 +196,7 @@ internal fun PolicyNodeCard(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(
@@ -200,18 +207,30 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (latencyText != null) {
-                            LatencyAction(
-                                latencyText = latencyText,
-                                tint = tint,
-                                pop = pop,
-                                measuring = measuring,
-                                pulse = pulse,
-                                enabled = canTest,
-                                onClick = onTest,
-                                fontSize = 9.sp,
-                                dotSize = 4.dp,
-                            )
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (speedText != null) {
+                                SpeedBadge(
+                                    speedText = speedText,
+                                    tint = speedTint,
+                                    measuring = speedTesting,
+                                    pulse = pulse,
+                                    fontSize = 9.sp,
+                                    dotSize = 4.dp,
+                                )
+                            }
+                            if (latencyText != null) {
+                                LatencyAction(
+                                    latencyText = latencyText,
+                                    tint = tint,
+                                    pop = pop,
+                                    measuring = measuring,
+                                    pulse = pulse,
+                                    enabled = canTest,
+                                    onClick = onTest,
+                                    fontSize = 9.sp,
+                                    dotSize = 4.dp,
+                                )
+                            }
                         }
                     }
                 }
@@ -246,17 +265,32 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                         )
                     }
-                    if (latencyText != null) {
+                    if (speedText != null || latencyText != null) {
                         Spacer(Modifier.height(2.dp))
-                        LatencyAction(
-                            latencyText = latencyText,
-                            tint = tint,
-                            pop = pop,
-                            measuring = measuring,
-                            pulse = pulse,
-                            enabled = canTest,
-                            onClick = onTest,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (speedText != null) {
+                                SpeedBadge(
+                                    speedText = speedText,
+                                    tint = speedTint,
+                                    measuring = speedTesting,
+                                    pulse = pulse,
+                                )
+                            }
+                            if (latencyText != null) {
+                                LatencyAction(
+                                    latencyText = latencyText,
+                                    tint = tint,
+                                    pop = pop,
+                                    measuring = measuring,
+                                    pulse = pulse,
+                                    enabled = canTest,
+                                    onClick = onTest,
+                                )
+                            }
+                        }
                     }
                 }
                 if (selected) {
@@ -296,6 +330,16 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (speedText != null) {
+                            SpeedBadge(
+                                speedText = speedText,
+                                tint = speedTint,
+                                measuring = speedTesting,
+                                pulse = pulse,
+                                fontSize = 11.sp,
+                                pill = true,
+                            )
+                        }
                         if (latencyText != null) {
                             LatencyAction(
                                 latencyText = latencyText,
@@ -337,7 +381,7 @@ internal fun PolicyNodeCard(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
@@ -348,16 +392,26 @@ internal fun PolicyNodeCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (latencyText != null) {
-                            LatencyAction(
-                                latencyText = latencyText,
-                                tint = tint,
-                                pop = pop,
-                                measuring = measuring,
-                                pulse = pulse,
-                                enabled = canTest,
-                                onClick = onTest,
-                            )
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (speedText != null) {
+                                SpeedBadge(
+                                    speedText = speedText,
+                                    tint = speedTint,
+                                    measuring = speedTesting,
+                                    pulse = pulse,
+                                )
+                            }
+                            if (latencyText != null) {
+                                LatencyAction(
+                                    latencyText = latencyText,
+                                    tint = tint,
+                                    pop = pop,
+                                    measuring = measuring,
+                                    pulse = pulse,
+                                    enabled = canTest,
+                                    onClick = onTest,
+                                )
+                            }
                         }
                     }
                 }
@@ -379,6 +433,43 @@ private fun TestingDot(pulse: State<Float>?, size: Dp = 5.dp) {
             .clip(CircleShape)
             .background(p.accent),
     )
+}
+
+@Composable
+private fun SpeedBadge(
+    speedText: String,
+    tint: Color,
+    measuring: Boolean,
+    pulse: State<Float>?,
+    fontSize: TextUnit = 10.sp,
+    dotSize: Dp = 5.dp,
+    pill: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (pill) tint.copy(alpha = 0.12f) else Color.Transparent)
+            .padding(horizontal = if (pill) 8.dp else 3.dp, vertical = if (pill) 3.dp else 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (measuring) {
+            TestingDot(pulse, size = dotSize)
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Speed,
+                contentDescription = null,
+                modifier = Modifier.size(if (fontSize < 10.sp) 10.dp else 11.dp),
+                tint = tint,
+            )
+        }
+        Text(
+            text = speedText,
+            style = TextStyle(fontSize = fontSize, fontWeight = FontWeight(750)),
+            color = tint,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -447,6 +538,33 @@ private fun Checkmark(size: Dp = 19.dp, iconSize: Dp = 12.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.Check, null, Modifier.size(iconSize), tint = Color.White)
+    }
+}
+
+internal fun formatSpeedRate(bytesPerSecond: Long): String = when {
+    bytesPerSecond >= 1_048_576L -> String.format(Locale.US, "%.1f MB/s", bytesPerSecond / 1_048_576.0)
+    bytesPerSecond >= 1_024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSecond / 1_024.0)
+    else -> "$bytesPerSecond B/s"
+}
+
+@Composable
+private fun speedLabel(bytesPerSecond: Long?, measuring: Boolean): String? = when {
+    measuring -> stringResource(R.string.speed_testing)
+    bytesPerSecond == null || bytesPerSecond == 0L -> null
+    bytesPerSecond < 0L -> stringResource(R.string.speed_failed)
+    else -> formatSpeedRate(bytesPerSecond)
+}
+
+@Composable
+private fun speedColor(bytesPerSecond: Long?, measuring: Boolean): Color {
+    val p = appColors()
+    return when {
+        measuring -> p.accent
+        bytesPerSecond == null || bytesPerSecond == 0L -> p.muted
+        bytesPerSecond < 0L -> p.red
+        bytesPerSecond >= 5L * 1_048_576L -> p.green
+        bytesPerSecond >= 1_048_576L -> p.amber
+        else -> p.red
     }
 }
 

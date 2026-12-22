@@ -886,4 +886,12 @@
     <string name="rulesets_backend_outdated">O backend do módulo está desatualizado. Instale o módulo mais recente e reinicie o serviço.</string>
     <string name="rulesets_not_found">Conjunto de regras remoto não encontrado</string>
     <string name="rulesets_item_meta">%1$s · %2$d regras · %3$s</string>
+    <string name="node_speed_test_group">Testar velocidade do grupo</string>
+    <string name="node_speed_test_stop">Parar teste de velocidade</string>
+    <string name="a_group_speed_testing">Testando velocidade %1$d/%2$d…</string>
+    <string name="speed_testing">Velocidade…</string>
+    <string name="speed_failed">Falha</string>
+    <string name="a_node_sort_speed">Ordenado por velocidade</string>
+    <string name="a_node_sort_speed_action">Ordenar por velocidade</string>
+    <string name="node_speed_complete">Teste de velocidade concluído</string>
 </resources>

@@ -51,3 +51,26 @@ func (s *Server) requestPolicyDelay(ctx context.Context, r *http.Request) (contr
 	err := module.RequestPolicyDelay(ctx, s.options, target)
 	return contract.Success("policy.delay_requested", "核心已接受策略组测速请求", target), err
 }
+
+func (s *Server) readPolicySpeed(_ context.Context, r *http.Request) (contract.Result, error) {
+	if _, err := resourceQuery(r); err != nil {
+		return contract.Result{}, err
+	}
+	return contract.Success("policy.speed_status", "节点带宽测速状态", module.ReadPolicySpeedTest()), nil
+}
+
+func (s *Server) startPolicySpeed(ctx context.Context, r *http.Request) (contract.Result, error) {
+	var input module.SpeedTestRequest
+	if err := resourceDecode(r, &input); err != nil {
+		return contract.Result{}, err
+	}
+	status, err := module.StartPolicySpeedTest(ctx, s.options, input)
+	return contract.Success("policy.speed_started", "已启动节点带宽测速", status), err
+}
+
+func (s *Server) cancelPolicySpeed(_ context.Context, r *http.Request) (contract.Result, error) {
+	if err := resourceEmptyRequest(r); err != nil {
+		return contract.Result{}, err
+	}
+	return contract.Success("policy.speed_canceled", "已停止节点带宽测速", module.CancelPolicySpeedTest()), nil
+}

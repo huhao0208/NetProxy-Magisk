@@ -888,4 +888,12 @@
     <string name="rulesets_backend_outdated">Бэкенд модуля устарел. Установите последнюю версию модуля и перезапустите службу.</string>
     <string name="rulesets_not_found">Удалённый набор правил не найден</string>
     <string name="rulesets_item_meta">%1$s · %2$d правил · %3$s</string>
+    <string name="node_speed_test_group">Проверить скорость группы</string>
+    <string name="node_speed_test_stop">Остановить тест скорости</string>
+    <string name="a_group_speed_testing">Тест скорости %1$d/%2$d…</string>
+    <string name="speed_testing">Скорость…</string>
+    <string name="speed_failed">Ошибка</string>
+    <string name="a_node_sort_speed">Сортировка по скорости</string>
+    <string name="a_node_sort_speed_action">Сортировать по скорости</string>
+    <string name="node_speed_complete">Тест скорости завершён</string>
 </resources>

@@ -918,4 +918,12 @@
     <string name="rulesets_backend_outdated">模块后台版本过旧，请刷入最新模块包并重启服务</string>
     <string name="rulesets_not_found">远程规则集不存在</string>
     <string name="rulesets_item_meta">%1$s · %2$d 条 · %3$s</string>
+    <string name="node_speed_test_group">一键测速</string>
+    <string name="node_speed_test_stop">停止测速</string>
+    <string name="a_group_speed_testing">正在测速 %1$d/%2$d…</string>
+    <string name="speed_testing">测速中…</string>
+    <string name="speed_failed">失败</string>
+    <string name="a_node_sort_speed">已按网速从高到低</string>
+    <string name="a_node_sort_speed_action">按网速排序</string>
+    <string name="node_speed_complete">网速测试完成</string>
 </resources>

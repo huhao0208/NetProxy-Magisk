@@ -13,6 +13,8 @@ import com.fanjv.netproxy.feature.proxy.data.PolicyGroup
 import com.fanjv.netproxy.feature.proxy.data.PolicyMember
 import com.fanjv.netproxy.feature.proxy.data.PolicyRepository
 import com.fanjv.netproxy.feature.proxy.data.PolicySnapshot
+import com.fanjv.netproxy.feature.proxy.data.PolicySpeedStore
+import com.fanjv.netproxy.feature.proxy.data.PolicySpeeds
 import com.fanjv.netproxy.feature.proxy.data.withRuntime
 import com.fanjv.netproxy.feature.proxy.presentation.ManualPolicyTest
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyData
@@ -20,6 +22,7 @@ import com.fanjv.netproxy.feature.proxy.presentation.PolicyState
 import com.fanjv.netproxy.feature.proxy.presentation.PolicyViewModel
 import com.fanjv.netproxy.feature.proxy.presentation.displayMembers
 import com.fanjv.netproxy.feature.proxy.presentation.displayName
+import com.fanjv.netproxy.feature.proxy.presentation.formatSpeedRate
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
@@ -854,6 +857,95 @@ class PolicyViewModelTest {
                 vm.state.first { it.noticeId > 0 && it.noticeIsError && !it.isTesting("Work / 组") }
             }
             assertFalse(timedOut.isPending("Work / 组", items[1]))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun speedTestPollsProgressPersistsSpeedsAndSupportsCancel() = runBlocking {
+        assertEquals("512 B/s", formatSpeedRate(512))
+        assertEquals("256 KB/s", formatSpeedRate(256 * 1024L))
+        assertEquals("18.5 MB/s", formatSpeedRate((18.5 * 1_048_576).toLong()))
+
+        var storedSpeeds: String? = null
+        var live = snapshot()
+        val speedResponse = AtomicReference(
+            """
+                {"running":true,"state":"running","core_started_at_millis":1234,"group_tag":"Work / 组",
+                 "current_member":"Example/日本","total":1,"completed":0,
+                 "results":[{"tag":"Example/日本","status":"testing"}]}
+            """.trimIndent()
+        )
+        val events = Channel<ModuleEvent>(Channel.UNLIMITED)
+        val polled = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+        val transport = object : TestApiTransport() {
+            override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse = when {
+                request.path == "/policy-groups/speed" && request.method == "POST" -> {
+                    assertEquals("1234", request.text("core_started_at_millis"))
+                    assertEquals("Work / 组", request.text("group_tag"))
+                    apiSuccess(speedResponse.get(), "policy.speed_started")
+                }
+                request.path == "/policy-groups/speed" && request.method == "GET" -> {
+                    polled.complete(Unit)
+                    apiSuccess(speedResponse.get(), "policy.speed_status")
+                }
+                request.path == "/policy-groups/speed" && request.method == "DELETE" -> {
+                    val canceled = """
+                        {"running":false,"state":"canceled","core_started_at_millis":1234,"group_tag":"Work / 组",
+                         "total":1,"completed":1,
+                         "results":[{"tag":"Example/日本","status":"ok","bytes_per_second":15728640,"ttfb_ms":48}]}
+                    """.trimIndent()
+                    speedResponse.set(canceled)
+                    apiSuccess(canceled, "policy.speed_canceled")
+                }
+                request.query["source"] == "config" -> apiSuccess(snapshot(live = false))
+                else -> apiSuccess(live)
+            }
+
+            override suspend fun watch(topics: Set<String>, consume: suspend (ModuleEvent) -> Unit) {
+                for (event in events) consume(event)
+            }
+        }
+        val store = PolicySpeedStore({ storedSpeeds }, { storedSpeeds = it })
+        val vm = PolicyViewModel(
+            PolicyRepository(ModuleApiClient(transport, scope)),
+            scope,
+            speedStore = store,
+            speedPollIntervalMillis = 30,
+        )
+        try {
+            vm.setVisible(true)
+            withTimeout(5_000) { vm.state.first { it.live } }
+
+            vm.toggleSpeedTest("Work / 组")
+            withTimeout(5_000) { vm.state.first { it.isSpeedTesting("Work / 组") && !it.operating } }
+            val node = vm.state.value.snapshot!!.groups.first().items.last()
+            assertTrue(vm.state.value.isSpeedTestingMember("Work / 组", node))
+
+            speedResponse.set(
+                """
+                    {"running":true,"state":"running","core_started_at_millis":1234,"group_tag":"Work / 组",
+                     "current_member":"Example/日本","total":2,"completed":1,
+                     "results":[{"tag":"Example/日本","status":"ok","bytes_per_second":15728640,"ttfb_ms":48}]}
+                """.trimIndent()
+            )
+            withTimeout(5_000) {
+                polled.await()
+                vm.state.first { it.memberSpeed(node) == 15728640L }
+            }
+            assertEquals(PolicySpeeds(1234, mapOf("Example/日本" to 15728640L)), store.load())
+
+            // 再次点击一键测速按钮停止正在进行的测速
+            vm.toggleSpeedTest("Work / 组")
+            withTimeout(5_000) { vm.state.first { !it.isSpeedTesting("Work / 组") && !it.operating } }
+            assertEquals(15728640L, vm.state.value.memberSpeed(node))
+
+            // 核心重启换新实例后清除旧实例测速缓存
+            live = snapshot(identity = 1235)
+            events.send(ModuleEvent("groups", apiSuccess(live).content))
+            val restarted = withTimeout(5_000) { vm.state.first { it.snapshot?.coreIdentity == 1235L } }
+            assertEquals(null, restarted.memberSpeed(node))
         } finally {
             scope.cancel()
         }
