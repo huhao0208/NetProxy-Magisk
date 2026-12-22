@@ -477,7 +477,7 @@ internal class PolicyViewModel(
         if (notifyCompletion && wasRunning && !status.running) {
             when (status.state) {
                 "completed" -> postNotice(UiText.Resource(R.string.node_speed_complete))
-                "failed" -> if (status.error.isNotBlank()) postNotice(UiText.Dynamic(status.error), isError = true)
+                "failed" -> if (status.error.isNotBlank()) postNotice(UiText.Plain(status.error), isError = true)
             }
         }
     }
